@@ -1,0 +1,62 @@
+package com.github.jjojala.hereish.nmea;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class NmeaParserTest {
+    private static final String GGA =
+            "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47";
+    private static final String RMC =
+            "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
+
+    @Test
+    public void checksumIsValidatedAndRejected() {
+        assertTrue(NmeaParser.isValid(GGA));
+        assertFalse(NmeaParser.isValid(GGA.replace("*47", "*48")));
+        assertFalse(NmeaParser.isValid("GPGGA,1*00"));
+        assertFalse(NmeaParser.isValid(null));
+        assertNull(new NmeaParser().feed(GGA.replace("4807", "4808")));
+    }
+
+    @Test
+    public void parsesGga() {
+        GnssFix fix = new NmeaParser().feed(GGA);
+        assertNotNull(fix);
+        assertEquals(48.1173, fix.latitude, 1e-6);
+        assertEquals(11.516667, fix.longitude, 1e-6);
+        assertEquals(545.4, fix.altitudeMeters, 1e-9);
+        assertEquals(8, fix.satellites);
+        assertEquals(1, fix.quality);
+        assertEquals("12:35:19", fix.utcTime);
+        assertTrue(Double.isNaN(fix.speedMetersPerSecond));
+    }
+
+    @Test
+    public void rmcAddsSpeedAndCourseToGga() {
+        NmeaParser parser = new NmeaParser();
+        parser.feed(GGA);
+        GnssFix fix = parser.feed(RMC);
+        assertNotNull(fix);
+        assertEquals(22.4 * 0.514444, fix.speedMetersPerSecond, 1e-6);
+        assertEquals(84.4, fix.courseDegrees, 1e-9);
+        assertEquals(545.4, fix.altitudeMeters, 1e-9);
+    }
+
+    @Test
+    public void handlesSouthWestAndInvalidFixes() {
+        String body = "GNGGA,010203,3352.000,S,15112.000,W,1,10,1.0,5.0,M,,M,,";
+        String sentence = "$" + body + String.format("*%02X", NmeaParser.checksum(body));
+        GnssFix fix = new NmeaParser().feed(sentence);
+        assertEquals(-33.866667, fix.latitude, 1e-6);
+        assertEquals(-151.2, fix.longitude, 1e-6);
+
+        String noFix = "GPGGA,010203,,,,,0,00,,,M,,M,,";
+        assertNull(new NmeaParser().feed(
+                "$" + noFix + String.format("*%02X", NmeaParser.checksum(noFix))));
+    }
+}
