@@ -20,4 +20,12 @@
         android:layout_height="wrap_content"
         android:onClick="stopService"
         android:text="@string/stop_service" />
+
+    <TextView
+        android:id="@+id/fix"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="16dp"
+        android:textSize="18sp"
+        android:text="@string/no_fix" />
 </LinearLayout>

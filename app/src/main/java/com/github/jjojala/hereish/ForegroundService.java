@@ -6,19 +6,52 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+
+import com.github.jjojala.hereish.nmea.GnssFix;
+import com.github.jjojala.hereish.nmea.NmeaParser;
+import com.github.jjojala.hereish.nmea.NmeaSource;
+import com.github.jjojala.hereish.nmea.SimulatedNmeaSource;
+
+import java.util.Locale;
 
 public class ForegroundService extends Service {
+    public interface FixListener {
+        /** Called on the main thread. */
+        void onFix(GnssFix fix);
+    }
+
+    public class LocalBinder extends Binder {
+        /** Registers the listener (or clears it with null); delivers the latest fix at once. */
+        public void setFixListener(FixListener listener) {
+            fixListener = listener;
+            if (listener != null && latestFix != null) {
+                listener.onFix(latestFix);
+            }
+        }
+    }
+
     private static final String CHANNEL_ID = "foreground_service";
     private static final int NOTIFICATION_ID = 1;
+
+    private final IBinder binder = new LocalBinder();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final NmeaParser parser = new NmeaParser();
+    private NmeaSource source;
+    private Notification.Builder builder;
+    private NotificationManager manager;
+    private FixListener fixListener;
+    private GnssFix latestFix;
 
     @Override
     public void onCreate() {
         super.onCreate();
 
-        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        Notification.Builder builder;
+        manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(new NotificationChannel(
                     CHANNEL_ID, getString(R.string.channel_name),
@@ -31,14 +64,30 @@ public class ForegroundService extends Service {
         PendingIntent openApp = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = builder
-                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+        builder.setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(R.string.notification_text))
                 .setContentIntent(openApp)
-                .setOngoing(true)
-                .build();
-        startForeground(NOTIFICATION_ID, notification);
+                .setOngoing(true);
+        startForeground(NOTIFICATION_ID, builder.build());
+
+        source = new SimulatedNmeaSource();
+        source.start(sentence -> {
+            GnssFix fix = parser.feed(sentence);
+            if (fix != null) {
+                mainHandler.post(() -> onFix(fix));
+            }
+        });
+    }
+
+    private void onFix(GnssFix fix) {
+        latestFix = fix;
+        builder.setContentText(String.format(Locale.ROOT, "%.5f, %.5f",
+                fix.latitude, fix.longitude));
+        manager.notify(NOTIFICATION_ID, builder.build());
+        if (fixListener != null) {
+            fixListener.onFix(fix);
+        }
     }
 
     @Override
@@ -48,6 +97,14 @@ public class ForegroundService extends Service {
 
     @Override
     public IBinder onBind(Intent intent) {
-        return null;
+        return binder;
+    }
+
+    @Override
+    public void onDestroy() {
+        source.stop();
+        mainHandler.removeCallbacksAndMessages(null);
+        fixListener = null;
+        super.onDestroy();
     }
 }

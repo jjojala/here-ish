@@ -1,8 +1,10 @@
 <resources>
     <string name="app_name">here-ish</string>
-    <string name="description">Start or stop the foreground service. GNSS functionality is not implemented yet.</string>
+    <string name="description">Start or stop the foreground service. It currently reads simulated NMEA data; Bluetooth GNSS is not implemented yet.</string>
     <string name="start_service">Start service</string>
     <string name="stop_service">Stop service</string>
     <string name="channel_name">Foreground service</string>
     <string name="notification_text">Foreground service is running</string>
+    <string name="no_fix">No fix</string>
+    <string name="fix_format">%1$s\nLat %2$.6f, Lon %3$.6f\nSatellites %4$d, quality %5$d</string>
 </resources>
