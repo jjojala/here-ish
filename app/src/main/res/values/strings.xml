@@ -22,4 +22,11 @@
     <string name="ntrip_save">Save (applies on next service start)</string>
     <string name="ntrip_status_format">NTRIP: %1$s, %2$d bytes</string>
     <string name="ntrip_off">NTRIP: off</string>
+    <string name="gnss_settings">Receiver settings</string>
+    <string name="source_simulated">Simulated receiver</string>
+    <string name="source_tcp">NMEA over TCP</string>
+    <string name="source_bluetooth">Bluetooth receiver (paired devices)</string>
+    <string name="tcp_host">TCP host</string>
+    <string name="tcp_port">TCP port</string>
+    <string name="receiver_status_format">Receiver: %1$s</string>
 </resources>

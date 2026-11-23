@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     private TextView fixView;
     private TextView mockView;
     private TextView ntripView;
+    private TextView receiverView;
     private ForegroundService.LocalBinder binder;
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
         fixView = findViewById(R.id.fix);
         mockView = findViewById(R.id.mock_status);
         ntripView = findViewById(R.id.ntrip_status);
+        receiverView = findViewById(R.id.receiver_status);
     }
 
     @Override
@@ -101,6 +103,10 @@ public class MainActivity extends Activity {
         bindService(intent, connection, 0);
     }
 
+    public void openGnssSettings(View view) {
+        startActivity(new Intent(this, GnssSettingsActivity.class));
+    }
+
     public void openNtripSettings(View view) {
         startActivity(new Intent(this, NtripSettingsActivity.class));
     }
@@ -115,6 +121,7 @@ public class MainActivity extends Activity {
         fixView.setText(R.string.no_fix);
         mockView.setText("");
         ntripView.setText("");
+        receiverView.setText("");
     }
 
     private void unbind() {
@@ -134,6 +141,8 @@ public class MainActivity extends Activity {
                 fix.longitude, fix.satellites, fix.quality));
         mockView.setText(binder != null && binder.isMockActive()
                 ? R.string.mock_active : R.string.mock_inactive);
+        receiverView.setText(getString(R.string.receiver_status_format,
+                binder != null ? binder.receiverStatus() : ""));
         String ntrip = binder != null ? binder.ntripStatus() : null;
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
     }
