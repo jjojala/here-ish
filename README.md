@@ -4,7 +4,16 @@ A Java Android starter app with a user-controlled foreground service. The servic
 reads NMEA 0183 sentences from a pluggable `NmeaSource`; for now this is a
 simulated receiver (a walker moving north-east from Helsinki, GGA + RMC at
 1 Hz). The latest fix is shown in the app and in the notification. Bluetooth
-GNSS, NTRIP and mock locations are not yet implemented.
+GNSS and NTRIP are not yet implemented.
+
+## Mock locations
+
+The service publishes each fix to Android as a mock `gps` location, so other
+apps on the tablet see it. One-time device setup: enable Developer options and
+choose here-ish under **Select mock location app** (the app has a shortcut
+button), grant the location permission, then start the service. The app shows
+whether mock publishing is active. The foreground service type is now
+`location`.
 
 Unit tests for the NMEA parser run with `./gradlew testDebugUnitTest`.
 

@@ -7,4 +7,8 @@
     <string name="notification_text">Foreground service is running</string>
     <string name="no_fix">No fix</string>
     <string name="fix_format">%1$s\nLat %2$.6f, Lon %3$.6f\nSatellites %4$d, quality %5$d</string>
+    <string name="mock_active">Publishing mock locations</string>
+    <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>
+    <string name="location_permission_needed">Location permission is required to run the service.</string>
+    <string name="developer_options">Open Developer options</string>
 </resources>

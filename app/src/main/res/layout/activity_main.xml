@@ -28,4 +28,16 @@
         android:paddingTop="16dp"
         android:textSize="18sp"
         android:text="@string/no_fix" />
+
+    <TextView
+        android:id="@+id/mock_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp" />
+
+    <Button
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:onClick="openDeveloperOptions"
+        android:text="@string/developer_options" />
 </LinearLayout>
