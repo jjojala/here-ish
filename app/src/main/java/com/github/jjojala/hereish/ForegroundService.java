@@ -14,8 +14,9 @@ import android.os.Looper;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
-import com.github.jjojala.hereish.nmea.NmeaSource;
-import com.github.jjojala.hereish.nmea.SimulatedNmeaSource;
+import com.github.jjojala.hereish.nmea.StreamNmeaSource;
+import com.github.jjojala.hereish.nmea.TcpTransport;
+import com.github.jjojala.hereish.nmea.SimulatedTransport;
 import com.github.jjojala.hereish.ntrip.NtripClient;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 
@@ -31,6 +32,10 @@ public class ForegroundService extends Service {
         /** True while fixes are being published as mock locations. */
         public boolean isMockActive() {
             return mockPublisher.isActive();
+        }
+
+        public String receiverStatus() {
+            return receiverStatus;
         }
 
         /** Human-readable NTRIP state, or null when NTRIP is off. */
@@ -53,7 +58,8 @@ public class ForegroundService extends Service {
     private final IBinder binder = new LocalBinder();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final NmeaParser parser = new NmeaParser();
-    private NmeaSource source;
+    private volatile StreamNmeaSource source;
+    private volatile String receiverStatus = "";
     private MockLocationPublisher mockPublisher;
     private NtripClient ntrip;
     private volatile String ntripStatus;
@@ -92,8 +98,12 @@ public class ForegroundService extends Service {
         NtripSettings settings = new NtripSettings(this);
         NtripConfig ntripConfig = settings.load();
         if (settings.isEnabled() && ntripConfig.isComplete()) {
-            // No receiver to forward to yet: the corrections are only counted.
-            ntrip = new NtripClient(ntripConfig, (data, length) -> { },
+            ntrip = new NtripClient(ntripConfig, (data, length) -> {
+                        StreamNmeaSource receiver = source;
+                        if (receiver != null) {
+                            receiver.writeRtcm(data, length);
+                        }
+                    },
                     (state, bytes, detail) -> ntripStatus = getString(
                             R.string.ntrip_status_format,
                             detail == null ? state.name() : state.name() + " (" + detail + ")",
@@ -101,7 +111,7 @@ public class ForegroundService extends Service {
             ntrip.start();
         }
 
-        source = new SimulatedNmeaSource();
+        source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
         source.start(sentence -> {
             if (ntrip != null && sentence.contains("GGA,")) {
                 ntrip.setPosition(sentence);
@@ -111,6 +121,18 @@ public class ForegroundService extends Service {
                 mainHandler.post(() -> onFix(fix));
             }
         });
+    }
+
+    private StreamNmeaSource.TransportFactory receiverFactory() {
+        GnssSettings gnss = new GnssSettings(this);
+        switch (gnss.source()) {
+            case GnssSettings.TCP:
+                return () -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort());
+            case GnssSettings.BLUETOOTH:
+                return () -> BluetoothSppTransport.open(gnss.bluetoothAddress());
+            default:
+                return SimulatedTransport::new;
+        }
     }
 
     private void onFix(GnssFix fix) {

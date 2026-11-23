@@ -4,7 +4,13 @@ A Java Android starter app with a user-controlled foreground service. The servic
 reads NMEA 0183 sentences from a pluggable `NmeaSource`; for now this is a
 simulated receiver (a walker moving north-east from Helsinki, GGA + RMC at
 1 Hz). The latest fix is shown in the app and in the notification. Bluetooth
-GNSS is not yet implemented.
+## Receiver
+
+Under **Receiver settings** choose where NMEA comes from: the built-in
+simulated receiver (default), NMEA over TCP (e.g. `socat`/`gpsfake` on a PC, for
+testing without hardware), or a paired Bluetooth SPP receiver. The link
+reconnects with backoff, and RTCM corrections from NTRIP are written back to
+the same link. The Bluetooth transport has not been tried on real hardware yet.
 
 ## NTRIP
 
@@ -12,8 +18,7 @@ Enter the caster, mountpoint and credentials under **NTRIP settings** and enable
 it; it applies when the service starts. The client supports NTRIP Rev1 and
 Rev2, optional TLS, reconnects with backoff, and sends the current GGA sentence
 to the caster every 10 s (for VRS mountpoints). The status is shown in the app.
-The RTCM stream is currently only counted; forwarding it to a receiver comes
-with the Bluetooth source. Settings, including the password, are stored in the
+The RTCM stream is forwarded to the selected receiver. Settings, including the password, are stored in the
 app's private preferences without extra encryption.
 
 ## Mock locations

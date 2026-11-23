@@ -1,0 +1,137 @@
+package com.github.jjojala.hereish.nmea;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Reads NMEA lines from a {@link GnssTransport}, reconnecting with backoff, and
+ * lets RTCM corrections be written back to the same receiver.
+ */
+public final class StreamNmeaSource implements NmeaSource {
+    public interface TransportFactory {
+        GnssTransport open() throws IOException;
+    }
+
+    public interface StatusListener {
+        /** Called on the source thread. */
+        void onStatus(String status);
+    }
+
+    private static final long MIN_BACKOFF_MS = 1_000;
+    private static final long MAX_BACKOFF_MS = 15_000;
+    private static final long HEALTHY_MS = 10_000;
+
+    private final TransportFactory factory;
+    private final StatusListener status;
+    private final long minBackoffMs;
+    private volatile boolean running;
+    private volatile GnssTransport transport;
+    private volatile OutputStream out;
+    private Thread thread;
+
+    public StreamNmeaSource(TransportFactory factory, StatusListener status) {
+        this(factory, status, MIN_BACKOFF_MS);
+    }
+
+    StreamNmeaSource(TransportFactory factory, StatusListener status, long minBackoffMs) {
+        this.factory = factory;
+        this.status = status;
+        this.minBackoffMs = minBackoffMs;
+    }
+
+    @Override
+    public synchronized void start(Listener listener) {
+        if (thread != null) {
+            return;
+        }
+        running = true;
+        thread = new Thread(() -> run(listener), "gnss-source");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    @Override
+    public synchronized void stop() {
+        running = false;
+        GnssTransport t = transport;
+        if (t != null) {
+            t.close();
+        }
+        if (thread != null) {
+            thread.interrupt();
+            thread = null;
+        }
+    }
+
+    /** Forwards correction data to the receiver; dropped while disconnected. */
+    public void writeRtcm(byte[] data, int length) {
+        OutputStream o = out;
+        if (o == null) {
+            return;
+        }
+        try {
+            synchronized (o) {
+                o.write(data, 0, length);
+                o.flush();
+            }
+        } catch (IOException e) {
+            // the reader side notices the broken link and reconnects
+        }
+    }
+
+    private void run(Listener listener) {
+        long backoff = minBackoffMs;
+        while (running) {
+            status.onStatus("Connecting");
+            long connectedAt = 0;
+            String problem = null;
+            try {
+                GnssTransport t = factory.open();
+                transport = t;
+                out = t.output();
+                if (!running) {
+                    t.close();
+                    break;
+                }
+                status.onStatus("Connected");
+                connectedAt = System.currentTimeMillis();
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(t.input(), StandardCharsets.ISO_8859_1));
+                String line;
+                while (running && (line = reader.readLine()) != null) {
+                    line = line.trim();
+                    if (line.startsWith("$")) {
+                        listener.onSentence(line);
+                    }
+                }
+                problem = "Connection closed";
+            } catch (IOException e) {
+                problem = e.getMessage();
+            } finally {
+                out = null;
+                GnssTransport t = transport;
+                transport = null;
+                if (t != null) {
+                    t.close();
+                }
+            }
+            if (!running) {
+                break;
+            }
+            status.onStatus("Disconnected: " + problem);
+            if (connectedAt != 0 && System.currentTimeMillis() - connectedAt >= HEALTHY_MS) {
+                backoff = minBackoffMs;
+            }
+            try {
+                Thread.sleep(backoff);
+            } catch (InterruptedException e) {
+                break;
+            }
+            backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+        }
+        status.onStatus("Stopped");
+    }
+}
