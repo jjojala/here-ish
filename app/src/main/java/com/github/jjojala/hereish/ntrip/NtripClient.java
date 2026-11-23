@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 import javax.net.ssl.SSLSocketFactory;
 
@@ -29,6 +30,8 @@ public final class NtripClient {
     private static final long GGA_INTERVAL_MS = 10_000;
     private static final long MIN_BACKOFF_MS = 1_000;
     private static final long MAX_BACKOFF_MS = 30_000;
+    // A session shorter than this doesn't count as healthy, so the backoff keeps growing.
+    private static final long HEALTHY_SESSION_MS = 30_000;
 
     private final NtripConfig config;
     private final RtcmSink sink;
@@ -38,6 +41,7 @@ public final class NtripClient {
     private volatile Socket socket;
     private Thread thread;
     private long total;
+    private long streamStartedAt; // 0 while no RTCM stream is being received
 
     public NtripClient(NtripConfig config, RtcmSink sink, StatusListener listener) {
         this.config = config;
@@ -73,10 +77,9 @@ public final class NtripClient {
         long backoff = MIN_BACKOFF_MS;
         while (running) {
             notifyStatus(State.CONNECTING, null);
+            streamStartedAt = 0;
             try {
-                if (session()) {
-                    backoff = MIN_BACKOFF_MS;
-                }
+                session();
             } catch (FatalException e) {
                 notifyStatus(State.FAILED, e.getMessage());
                 return;
@@ -85,6 +88,10 @@ public final class NtripClient {
                     break;
                 }
                 notifyStatus(State.WAITING, e.getMessage());
+            }
+            if (streamStartedAt != 0
+                    && System.currentTimeMillis() - streamStartedAt >= HEALTHY_SESSION_MS) {
+                backoff = MIN_BACKOFF_MS;
             }
             try {
                 Thread.sleep(backoff);
@@ -96,8 +103,8 @@ public final class NtripClient {
         notifyStatus(State.STOPPED, null);
     }
 
-    /** One connection. Returns true if the caster accepted the request. */
-    private boolean session() throws IOException {
+    /** One connection; ends by throwing, or returns when the client is stopped. */
+    private void session() throws IOException {
         Socket s = new Socket();
         socket = s;
         try {
@@ -114,23 +121,31 @@ public final class NtripClient {
             out.flush();
 
             String status = readLine(in);
-            if (status.startsWith("SOURCETABLE")) {
-                throw new FatalException("Mountpoint not found: " + config.mountpoint);
-            }
+            boolean sourcetable = status.startsWith("SOURCETABLE");
             if (status.contains(" 401") || status.contains(" 403")) {
                 throw new FatalException("Caster rejected the credentials: " + status);
             }
-            if (!status.startsWith("ICY 200") && !status.contains(" 200")) {
+            if (!sourcetable && !status.startsWith("ICY 200") && !status.contains(" 200")) {
                 throw new IOException("Unexpected caster response: " + status);
             }
             if (status.startsWith("HTTP/")) {
-                while (!readLine(in).isEmpty()) {
-                    // skip Rev2 response headers
+                String header;
+                while (!(header = readLine(in)).isEmpty()) {
+                    if (header.toLowerCase(Locale.ROOT).startsWith("content-type:")
+                            && header.toLowerCase(Locale.ROOT).contains("sourcetable")) {
+                        sourcetable = true;
+                    }
                 }
             }
+            // A caster answers with its sourcetable when the mountpoint is offline or unknown.
+            if (sourcetable) {
+                throw new IOException("Mountpoint " + config.mountpoint
+                        + " is not available (caster sent its sourcetable)");
+            }
             notifyStatus(State.CONNECTED, null);
+            streamStartedAt = System.currentTimeMillis();
             stream(in, out);
-            return true;
+            return;
         } finally {
             closeQuietly(s);
         }

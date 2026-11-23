@@ -73,6 +73,19 @@ public class NtripClientTest {
     }
 
     @Test
+    public void sourcetableReplyMeansMountpointUnavailable() throws Exception {
+        byte[] table = "STR;SOMEWHERE;x\r\nENDSOURCETABLE\r\n".getBytes(StandardCharsets.ISO_8859_1);
+        try (ServerSocket server = new ServerSocket(0)) {
+            new Thread(() -> serve(server,
+                    "HTTP/1.1 200 OK\r\nContent-Type: gnss/sourcetable\r\nConnection: close\r\n\r\n",
+                    table, new ByteArrayOutputStream())).start();
+            startClient(server.getLocalPort(), "OFFLINE");
+            assertState(NtripClient.State.WAITING);
+            assertEquals(0, received.size());
+        }
+    }
+
+    @Test
     public void rejectedCredentialsFailWithoutRetrying() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
             new Thread(() -> serve(server, "HTTP/1.1 401 Unauthorized\r\n\r\n", new byte[0],
