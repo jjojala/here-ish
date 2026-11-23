@@ -26,6 +26,11 @@ public class ForegroundService extends Service {
     }
 
     public class LocalBinder extends Binder {
+        /** True while fixes are being published as mock locations. */
+        public boolean isMockActive() {
+            return mockPublisher.isActive();
+        }
+
         /** Registers the listener (or clears it with null); delivers the latest fix at once. */
         public void setFixListener(FixListener listener) {
             fixListener = listener;
@@ -42,6 +47,7 @@ public class ForegroundService extends Service {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final NmeaParser parser = new NmeaParser();
     private NmeaSource source;
+    private MockLocationPublisher mockPublisher;
     private Notification.Builder builder;
     private NotificationManager manager;
     private FixListener fixListener;
@@ -71,6 +77,9 @@ public class ForegroundService extends Service {
                 .setOngoing(true);
         startForeground(NOTIFICATION_ID, builder.build());
 
+        mockPublisher = new MockLocationPublisher(this);
+        mockPublisher.start();
+
         source = new SimulatedNmeaSource();
         source.start(sentence -> {
             GnssFix fix = parser.feed(sentence);
@@ -82,6 +91,7 @@ public class ForegroundService extends Service {
 
     private void onFix(GnssFix fix) {
         latestFix = fix;
+        mockPublisher.publish(fix);
         builder.setContentText(String.format(Locale.ROOT, "%.5f, %.5f",
                 fix.latitude, fix.longitude));
         manager.notify(NOTIFICATION_ID, builder.build());
@@ -103,6 +113,7 @@ public class ForegroundService extends Service {
     @Override
     public void onDestroy() {
         source.stop();
+        mockPublisher.stop();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;
         super.onDestroy();

@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -16,7 +17,10 @@ import android.widget.TextView;
 import com.github.jjojala.hereish.nmea.GnssFix;
 
 public class MainActivity extends Activity {
+    private static final int PERMISSION_REQUEST = 1;
+
     private TextView fixView;
+    private TextView mockView;
     private ForegroundService.LocalBinder binder;
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -37,6 +41,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
+        mockView = findViewById(R.id.mock_status);
     }
 
     @Override
@@ -53,26 +58,56 @@ public class MainActivity extends Activity {
     }
 
     public void startService(View view) {
+        // A foreground service of type "location" requires the permission at start.
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            String[] permissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.POST_NOTIFICATIONS}
+                    : new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+            requestPermissions(permissions, PERMISSION_REQUEST);
+            return;
+        }
+        launchService();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    PERMISSION_REQUEST);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED && binder == null) {
+            launchService();
+        } else if (binder == null) {
+            mockView.setText(R.string.location_permission_needed);
+        }
+    }
+
+    private void launchService() {
         Intent intent = new Intent(this, ForegroundService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent);
         } else {
             startService(intent);
         }
-        if (binder == null) {
-            bindService(intent, connection, 0);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
+        bindService(intent, connection, 0);
+    }
+
+    public void openDeveloperOptions(View view) {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
     }
 
     public void stopService(View view) {
         unbind();
         stopService(new Intent(this, ForegroundService.class));
         fixView.setText(R.string.no_fix);
+        mockView.setText("");
     }
 
     private void unbind() {
@@ -90,5 +125,7 @@ public class MainActivity extends Activity {
     private void showFix(GnssFix fix) {
         fixView.setText(getString(R.string.fix_format, fix.utcTime, fix.latitude,
                 fix.longitude, fix.satellites, fix.quality));
+        mockView.setText(binder != null && binder.isMockActive()
+                ? R.string.mock_active : R.string.mock_inactive);
     }
 }
