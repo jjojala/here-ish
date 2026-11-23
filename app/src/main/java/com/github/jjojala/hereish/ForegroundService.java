@@ -16,6 +16,8 @@ import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.NmeaSource;
 import com.github.jjojala.hereish.nmea.SimulatedNmeaSource;
+import com.github.jjojala.hereish.ntrip.NtripClient;
+import com.github.jjojala.hereish.ntrip.NtripConfig;
 
 import java.util.Locale;
 
@@ -29,6 +31,11 @@ public class ForegroundService extends Service {
         /** True while fixes are being published as mock locations. */
         public boolean isMockActive() {
             return mockPublisher.isActive();
+        }
+
+        /** Human-readable NTRIP state, or null when NTRIP is off. */
+        public String ntripStatus() {
+            return ntripStatus;
         }
 
         /** Registers the listener (or clears it with null); delivers the latest fix at once. */
@@ -48,6 +55,8 @@ public class ForegroundService extends Service {
     private final NmeaParser parser = new NmeaParser();
     private NmeaSource source;
     private MockLocationPublisher mockPublisher;
+    private NtripClient ntrip;
+    private volatile String ntripStatus;
     private Notification.Builder builder;
     private NotificationManager manager;
     private FixListener fixListener;
@@ -80,8 +89,23 @@ public class ForegroundService extends Service {
         mockPublisher = new MockLocationPublisher(this);
         mockPublisher.start();
 
+        NtripSettings settings = new NtripSettings(this);
+        NtripConfig ntripConfig = settings.load();
+        if (settings.isEnabled() && ntripConfig.isComplete()) {
+            // No receiver to forward to yet: the corrections are only counted.
+            ntrip = new NtripClient(ntripConfig, (data, length) -> { },
+                    (state, bytes, detail) -> ntripStatus = getString(
+                            R.string.ntrip_status_format,
+                            detail == null ? state.name() : state.name() + " (" + detail + ")",
+                            bytes));
+            ntrip.start();
+        }
+
         source = new SimulatedNmeaSource();
         source.start(sentence -> {
+            if (ntrip != null && sentence.contains("GGA,")) {
+                ntrip.setPosition(sentence);
+            }
             GnssFix fix = parser.feed(sentence);
             if (fix != null) {
                 mainHandler.post(() -> onFix(fix));
@@ -113,6 +137,9 @@ public class ForegroundService extends Service {
     @Override
     public void onDestroy() {
         source.stop();
+        if (ntrip != null) {
+            ntrip.stop();
+        }
         mockPublisher.stop();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;

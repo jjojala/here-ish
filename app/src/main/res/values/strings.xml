@@ -11,4 +11,15 @@
     <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>
     <string name="location_permission_needed">Location permission is required to run the service.</string>
     <string name="developer_options">Open Developer options</string>
+    <string name="ntrip_settings">NTRIP settings</string>
+    <string name="ntrip_enabled">Use NTRIP corrections</string>
+    <string name="ntrip_host">Caster host</string>
+    <string name="ntrip_port">Port (usually 2101)</string>
+    <string name="ntrip_tls">Use TLS</string>
+    <string name="ntrip_mountpoint">Mountpoint</string>
+    <string name="ntrip_user">User</string>
+    <string name="ntrip_password">Password</string>
+    <string name="ntrip_save">Save (applies on next service start)</string>
+    <string name="ntrip_status_format">NTRIP: %1$s, %2$d bytes</string>
+    <string name="ntrip_off">NTRIP: off</string>
 </resources>

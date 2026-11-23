@@ -35,6 +35,18 @@
         android:layout_height="wrap_content"
         android:paddingTop="8dp" />
 
+    <TextView
+        android:id="@+id/ntrip_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp" />
+
+    <Button
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:onClick="openNtripSettings"
+        android:text="@string/ntrip_settings" />
+
     <Button
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
