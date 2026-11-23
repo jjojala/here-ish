@@ -1,0 +1,43 @@
+package com.github.jjojala.hereish;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.github.jjojala.hereish.ntrip.NtripConfig;
+
+/** NTRIP settings in the app's private preferences (not encrypted). */
+final class NtripSettings {
+    private static final String FILE = "ntrip";
+
+    private final SharedPreferences prefs;
+
+    NtripSettings(Context context) {
+        prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    boolean isEnabled() {
+        return prefs.getBoolean("enabled", false);
+    }
+
+    NtripConfig load() {
+        return new NtripConfig(
+                prefs.getString("host", ""),
+                prefs.getInt("port", 2101),
+                prefs.getString("mountpoint", ""),
+                prefs.getString("user", ""),
+                prefs.getString("password", ""),
+                prefs.getBoolean("tls", false));
+    }
+
+    void save(boolean enabled, NtripConfig c) {
+        prefs.edit()
+                .putBoolean("enabled", enabled)
+                .putString("host", c.host)
+                .putInt("port", c.port)
+                .putString("mountpoint", c.mountpoint)
+                .putString("user", c.user)
+                .putString("password", c.password)
+                .putBoolean("tls", c.tls)
+                .apply();
+    }
+}
