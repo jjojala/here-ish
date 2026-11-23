@@ -1,1 +1,42 @@
 # here-ish
+
+A Java Android starter app with a user-controlled foreground service. The service
+is a placeholder: Bluetooth GNSS/NMEA, NTRIP and mock locations are not yet
+implemented.
+
+## Device support
+
+The intended devices are the **Samsung Galaxy Tab Active2** and **Galaxy Tab
+Active4 Pro** (not the Galaxy Watch Active2). The app supports Android 7.0
+(API 24) and later. The Active2 ships with Android 7.1 and the Active4 Pro with
+Android 12. Actual device testing is still needed.
+
+## Build and install
+
+Install JDK 17 and the Android SDK, including platform SDK 35 and build tools
+35.0.0, using Android Studio's SDK Manager or the Android command-line tools.
+Set `ANDROID_HOME` to the SDK directory (or create an untracked
+`local.properties` containing `sdk.dir=...`). An internet connection is
+required on the first build to download Gradle and the Android Gradle plugin.
+From the project directory:
+
+```sh
+./gradlew assembleDebug
+```
+
+On Windows Command Prompt use `gradlew.bat assembleDebug` instead. The debug
+APK is `app/build/outputs/apk/debug/app-debug.apk`; install it with
+`adb install -r app/build/outputs/apk/debug/app-debug.apk` or transfer it to
+the tablet. The debug APK is signed with the local Android debug key; a release
+APK requires your own signing configuration.
+
+Open here-ish and tap **Start service** to start it, then **Stop service** to
+stop it. Android 13 and later request notification permission; if denied, the
+service can still run, but its notification may only appear in Android's
+foreground-service task manager. The placeholder uses the Android 14+
+`specialUse` foreground-service type; a production implementation must choose
+and justify the appropriate service type and permissions for its actual work,
+including any Google Play policy requirements.
+
+The Android GitHub Actions workflow also builds the debug APK and publishes it
+as an artifact.
