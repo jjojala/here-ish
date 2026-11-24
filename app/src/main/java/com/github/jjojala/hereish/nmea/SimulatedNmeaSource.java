@@ -120,7 +120,8 @@ public final class SimulatedNmeaSource implements NmeaSource {
         for (int c = 0; c < TALKERS.length; c++) {
             addGsv(out, c, state);
         }
-        for (int c = 0; c < constellations; c++) {
+        // Constellations not in use get an empty GSA, as real receivers send.
+        for (int c = 0; c < TALKERS.length; c++) {
             addGsa(out, c, state, quality, pdop, hdop, vdop);
         }
 

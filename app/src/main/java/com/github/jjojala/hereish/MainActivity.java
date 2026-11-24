@@ -15,11 +15,14 @@ import android.view.View;
 import android.widget.TextView;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
+import com.github.jjojala.hereish.nmea.Satellite;
 
 public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
     private TextView fixView;
+    private TextView satelliteSummaryView;
+    private SatelliteView satelliteView;
     private TextView mockView;
     private TextView ntripView;
     private TextView receiverView;
@@ -43,6 +46,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
+        satelliteSummaryView = findViewById(R.id.satellite_summary);
+        satelliteView = findViewById(R.id.satellites);
         mockView = findViewById(R.id.mock_status);
         ntripView = findViewById(R.id.ntrip_status);
         receiverView = findViewById(R.id.receiver_status);
@@ -120,6 +125,8 @@ public class MainActivity extends Activity {
         stopService(new Intent(this, ForegroundService.class));
         fixView.setText(R.string.no_fix);
         mockView.setText("");
+        satelliteSummaryView.setText("");
+        satelliteView.setSatellites(java.util.Collections.<Satellite>emptyList());
         ntripView.setText("");
         receiverView.setText("");
     }
@@ -140,6 +147,9 @@ public class MainActivity extends Activity {
         fixView.setText(getString(R.string.fix_format, fix.utcTime, fix.latitude,
                 fix.longitude, fix.satellites, fix.qualityName(),
                 metres(fix.hdop), metres(fix.hAccMeters), metres(fix.vAccMeters)));
+        satelliteView.setSatellites(fix.satellitesInView);
+        satelliteSummaryView.setText(fix.satellitesInView.isEmpty() ? ""
+                : getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView)));
         mockView.setText(binder != null && binder.isMockActive()
                 ? R.string.mock_active : R.string.mock_inactive);
         receiverView.setText(getString(R.string.receiver_status_format,

@@ -103,4 +103,34 @@ public class NmeaParserTest {
         assertEquals(1.5, fix.vdop, 1e-9);
         assertEquals(0.9, fix.hdop, 1e-9);
     }
+
+    @Test
+    public void gsvAndGsaGiveSatellitesInViewAndInUse() {
+        NmeaParser p = new NmeaParser();
+        p.feed(s("GPGSV,2,1,05,02,62,040,44,05,35,110,38,13,20,200,,15,55,280,41"));
+        p.feed(s("GPGSV,2,2,05,20,12,320,30"));
+        p.feed(s("GAGSV,1,1,01,04,50,020,36"));
+        p.feed(s("GNGSA,A,3,02,05,15,,,,,,,,,,1.8,1.0,1.5,1"));
+        p.feed(s("GNGSA,A,3,04,,,,,,,,,,,,1.8,1.0,1.5,3"));
+        GnssFix fix = p.feed(GGA);
+        assertEquals(6, fix.satellitesInView.size());
+        assertEquals("GPS 3/5, Galileo 1/1", Satellite.summary(fix.satellitesInView));
+        Satellite untracked = null;
+        for (Satellite sat : fix.satellitesInView) {
+            if (sat.id == 13) {
+                untracked = sat;
+            }
+        }
+        assertEquals(-1, untracked.snr);
+        assertFalse(untracked.used);
+    }
+
+    @Test
+    public void multiSignalGsvKeepsStrongestPerSatellite() {
+        NmeaParser p = new NmeaParser();
+        p.feed(s("GPGSV,1,1,01,02,62,040,30,1"));
+        p.feed(s("GPGSV,1,1,01,02,62,040,44,6"));
+        assertEquals(1, p.feed(GGA).satellitesInView.size());
+        assertEquals(44, p.feed(GGA).satellitesInView.get(0).snr);
+    }
 }

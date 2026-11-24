@@ -51,6 +51,12 @@ public class SimulatedNmeaSourceTest {
             assertTrue(fix.hAccMeters < previousHAcc);
             assertTrue(fix.vAccMeters > fix.hAccMeters);
             assertTrue(fix.satellites >= 8);
+            assertEquals(18, fix.satellitesInView.size());
+            int used = 0;
+            for (Satellite sat : fix.satellitesInView) {
+                used += sat.used ? 1 : 0;
+            }
+            assertEquals(fix.satellites, used);
             previousHAcc = fix.hAccMeters;
         }
     }

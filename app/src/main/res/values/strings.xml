@@ -6,6 +6,7 @@
     <string name="channel_name">Foreground service</string>
     <string name="notification_text">Foreground service is running</string>
     <string name="no_fix">No fix</string>
+    <string name="satellites_format">Used/in view: %1$s (bars: filled = used)</string>
     <string name="fix_format">%1$s\nLat %2$.8f, Lon %3$.8f\nSatellites %4$d, %5$s\nHDOP %6$s, hAcc %7$s, vAcc %8$s</string>
     <string name="mock_active">Publishing mock locations</string>
     <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>

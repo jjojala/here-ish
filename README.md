@@ -17,7 +17,10 @@ the same link. The Bluetooth transport has not been tried on real hardware yet.
 The reported location accuracy comes from the receiver when possible: `$PUBX,00`
 (hAcc/vAcc) or `GST` (std-dev lat/lon/alt), otherwise HDOP x 3 m. HDOP, VDOP, PDOP
 and fix quality (RTK fixed/float, DGNSS) are parsed from `GGA`/`GSA`/`PUBX,00`.
-In u-center, enable `NMEA-GGA`, `RMC`, `GST`, `GSA` and `PUBX,00` output on the
+The main screen shows satellites in view (`GSV`: GPS, GLONASS, Galileo, BeiDou) as
+signal-strength bars, filled when used in the solution (`GSA`). The simulated
+receiver cycles through GNSS, DGNSS, RTK float and RTK fixed to exercise this.
+In u-center, enable `NMEA-GGA`, `RMC`, `GST`, `GSA`, `GSV` and `PUBX,00` output on the
 port you connect to (1 Hz is plenty for walking). Values older than 3 s relative
 to the fix are ignored.
 
