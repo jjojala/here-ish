@@ -1,5 +1,6 @@
 package com.github.jjojala.hereish;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.location.Criteria;
 import android.location.Location;
@@ -32,7 +33,9 @@ final class MockLocationPublisher {
      * @return false if the app is not selected as the mock location app
      *         (Developer options) or the provider can't be set up.
      */
+    // Criteria.ACCURACY_FINE has the same value as ProviderProperties.ACCURACY_FINE (API 31+)
     @SuppressWarnings("deprecation")
+    @SuppressLint("WrongConstant")
     boolean start() {
         try {
             try {
