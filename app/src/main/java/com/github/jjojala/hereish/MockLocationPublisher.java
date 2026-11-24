@@ -4,6 +4,7 @@ import android.content.Context;
 import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.SystemClock;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
@@ -14,6 +15,8 @@ final class MockLocationPublisher {
     // Rough conversion from HDOP to meters when the receiver gives no accuracy.
     private static final float METERS_PER_HDOP = 3f;
     private static final float DEFAULT_ACCURACY_METERS = 5f;
+    // Android treats 0 as "unknown"; RTK fixed can report sub-centimetre values.
+    private static final float MIN_ACCURACY_METERS = 0.001f;
 
     private final LocationManager manager;
     private boolean active;
@@ -66,8 +69,14 @@ final class MockLocationPublisher {
         if (!Double.isNaN(fix.courseDegrees)) {
             location.setBearing((float) fix.courseDegrees);
         }
-        location.setAccuracy(Double.isNaN(fix.hdop)
-                ? DEFAULT_ACCURACY_METERS : (float) (fix.hdop * METERS_PER_HDOP));
+        // The receiver's own estimate if it gives one (GST/PUBX), else a rough HDOP guess.
+        float accuracy = !Double.isNaN(fix.hAccMeters) ? (float) fix.hAccMeters
+                : Double.isNaN(fix.hdop) ? DEFAULT_ACCURACY_METERS
+                : (float) (fix.hdop * METERS_PER_HDOP);
+        location.setAccuracy(Math.max(accuracy, MIN_ACCURACY_METERS));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !Double.isNaN(fix.vAccMeters)) {
+            location.setVerticalAccuracyMeters((float) fix.vAccMeters);
+        }
         // Device clock, not NMEA time: consumers reject fixes that look stale.
         location.setTime(System.currentTimeMillis());
         location.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
