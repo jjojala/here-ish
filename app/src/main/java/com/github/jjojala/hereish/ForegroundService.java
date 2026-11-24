@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import com.github.jjojala.hereish.nmea.Freshness;
+import com.github.jjojala.hereish.nmea.FixAlerts;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
@@ -84,11 +85,17 @@ public class ForegroundService extends Service {
     private FixListener fixListener;
     private GnssFix latestFix;
     private KeepAlive keepAlive;
+    private final FixAlerts alerts = new FixAlerts();
+    private AlertPlayer alertPlayer;
+    private boolean audioEnabled;
     private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private boolean staleShown;
     private final Runnable staleCheck = new Runnable() {
         @Override
         public void run() {
+            if (fixFreshness.isStale()) {
+                alert(alerts.onStale(SystemClock.elapsedRealtime()));
+            }
             if (fixFreshness.isStale() && !staleShown) {
                 staleShown = true;
                 mockPublisher.setAvailable(false);
@@ -123,6 +130,8 @@ public class ForegroundService extends Service {
                 .setOngoing(true);
         startForeground(NOTIFICATION_ID, builder.build());
 
+        alertPlayer = new AlertPlayer();
+        audioEnabled = new AlertSettings(this).isAudioEnabled();
         keepAlive = new KeepAlive(this);
         keepAlive.acquire();
 
@@ -170,8 +179,15 @@ public class ForegroundService extends Service {
         }
     }
 
+    private void alert(FixAlerts.Alert alert) {
+        if (audioEnabled && alert != FixAlerts.Alert.NONE) {
+            alertPlayer.play(alert);
+        }
+    }
+
     private void onFix(GnssFix fix) {
         latestFix = fix;
+        alert(alerts.onFix(fix.quality, SystemClock.elapsedRealtime()));
         fixFreshness.touch();
         staleShown = false;
         mockPublisher.publish(fix);
@@ -202,6 +218,7 @@ public class ForegroundService extends Service {
         }
         mockPublisher.stop();
         keepAlive.release();
+        alertPlayer.release();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;
         super.onDestroy();
