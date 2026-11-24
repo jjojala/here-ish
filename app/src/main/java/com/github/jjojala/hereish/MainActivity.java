@@ -23,6 +23,10 @@ public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
     private TextView fixView;
+    private View startButton;
+    private View stopButton;
+    private View gnssButton;
+    private View ntripButton;
     private TextView batteryView;
     private View batteryButton;
     private TextView fixAgeView;
@@ -36,6 +40,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             updateFixAge();
+            updateButtons();
             handler.postDelayed(this, 1000);
         }
     };
@@ -60,6 +65,10 @@ public class MainActivity extends Activity {
         fixView = findViewById(R.id.fix);
         ((android.widget.CheckBox) findViewById(R.id.audio_alerts))
                 .setChecked(new AlertSettings(this).isAudioEnabled());
+        startButton = findViewById(R.id.start_button);
+        stopButton = findViewById(R.id.stop_button);
+        gnssButton = findViewById(R.id.gnss_button);
+        ntripButton = findViewById(R.id.ntrip_button);
         batteryView = findViewById(R.id.battery_status);
         batteryButton = findViewById(R.id.battery_button);
         fixAgeView = findViewById(R.id.fix_age);
@@ -97,6 +106,7 @@ public class MainActivity extends Activity {
             return;
         }
         launchService();
+        updateButtons();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -138,6 +148,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Settings are read when the service starts, so they are locked while it runs.
+    private void updateButtons() {
+        boolean running = ForegroundService.isRunning();
+        startButton.setEnabled(!running);
+        stopButton.setEnabled(running);
+        gnssButton.setEnabled(!running);
+        ntripButton.setEnabled(!running);
+    }
+
     private void updateBatteryStatus() {
         boolean exempt = KeepAlive.isBatteryExempt(this);
         batteryView.setText(exempt ? R.string.battery_exempt : R.string.battery_not_exempt);
@@ -169,6 +188,7 @@ public class MainActivity extends Activity {
         fixAgeView.setText("");
         ntripView.setText("");
         receiverView.setText("");
+        updateButtons();
     }
 
     private void unbind() {

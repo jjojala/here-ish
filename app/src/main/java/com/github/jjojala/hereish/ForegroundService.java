@@ -66,6 +66,13 @@ public class ForegroundService extends Service {
         }
     }
 
+    private static volatile boolean running;
+
+    /** True while the service exists in this process. */
+    static boolean isRunning() {
+        return running;
+    }
+
     private static final String CHANNEL_ID = "foreground_service";
     private static final int NOTIFICATION_ID = 1;
     // Walking-speed use: a fix older than this no longer says where we are.
@@ -111,6 +118,7 @@ public class ForegroundService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        running = true;
 
         manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -228,6 +236,7 @@ public class ForegroundService extends Service {
         alertPlayer.release();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;
+        running = false;
         super.onDestroy();
     }
 }

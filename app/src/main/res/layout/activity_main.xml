@@ -1,6 +1,10 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="match_parent">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="24dp">
 
@@ -9,17 +13,27 @@
         android:layout_height="wrap_content"
         android:text="@string/description" />
 
-    <Button
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:onClick="startService"
-        android:text="@string/start_service" />
+        android:orientation="horizontal">
 
-    <Button
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:onClick="stopService"
-        android:text="@string/stop_service" />
+        <Button
+            android:id="@+id/start_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:onClick="startService"
+            android:text="@string/start_service" />
+
+        <Button
+            android:id="@+id/stop_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:onClick="stopService"
+            android:text="@string/stop_service" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/fix"
@@ -74,26 +88,38 @@
 
     <Button
         android:id="@+id/battery_button"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:onClick="allowBackgroundRunning"
         android:text="@string/battery_settings" />
 
-    <Button
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:onClick="openGnssSettings"
-        android:text="@string/gnss_settings" />
+        android:orientation="horizontal">
 
-    <Button
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:onClick="openNtripSettings"
-        android:text="@string/ntrip_settings" />
+        <Button
+            android:id="@+id/gnss_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:onClick="openGnssSettings"
+            android:text="@string/gnss_settings" />
 
-    <Button
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:onClick="openDeveloperOptions"
-        android:text="@string/developer_options" />
+        <Button
+            android:id="@+id/ntrip_button"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:onClick="openNtripSettings"
+            android:text="@string/ntrip_settings" />
+
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:onClick="openDeveloperOptions"
+            android:text="@string/developer_options" />
+    </LinearLayout>
 </LinearLayout>
+</ScrollView>
