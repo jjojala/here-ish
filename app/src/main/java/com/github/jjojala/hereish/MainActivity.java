@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.view.View;
 import android.widget.TextView;
@@ -21,11 +23,20 @@ public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
     private TextView fixView;
+    private TextView fixAgeView;
     private TextView satelliteSummaryView;
     private TextView mockView;
     private TextView ntripView;
     private TextView receiverView;
     private ForegroundService.LocalBinder binder;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            updateFixAge();
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -45,6 +56,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
+        fixAgeView = findViewById(R.id.fix_age);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
         mockView = findViewById(R.id.mock_status);
         ntripView = findViewById(R.id.ntrip_status);
@@ -56,10 +68,12 @@ public class MainActivity extends Activity {
         super.onStart();
         // No BIND_AUTO_CREATE: only observe a service that is already running.
         bindService(new Intent(this, ForegroundService.class), connection, 0);
+        handler.post(ticker);
     }
 
     @Override
     protected void onStop() {
+        handler.removeCallbacks(ticker);
         unbind();
         super.onStop();
     }
@@ -124,6 +138,7 @@ public class MainActivity extends Activity {
         fixView.setText(R.string.no_fix);
         mockView.setText("");
         satelliteSummaryView.setText("");
+        fixAgeView.setText("");
         ntripView.setText("");
         receiverView.setText("");
     }
@@ -153,6 +168,16 @@ public class MainActivity extends Activity {
                 binder != null ? binder.receiverStatus() : ""));
         String ntrip = binder != null ? binder.ntripStatus() : null;
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
+    }
+
+    private void updateFixAge() {
+        if (binder == null || !binder.isFixStale()) {
+            fixAgeView.setText("");
+            return;
+        }
+        long age = binder.fixAgeSeconds();
+        fixAgeView.setText(age < 0 ? getString(R.string.fix_age_never)
+                : getString(R.string.fix_age_stale, age));
     }
 
     private String signalText(GnssFix fix) {

@@ -11,7 +11,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
+import com.github.jjojala.hereish.nmea.Freshness;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
@@ -34,6 +36,17 @@ public class ForegroundService extends Service {
             return mockPublisher.isActive();
         }
 
+        /** Seconds since the last valid fix, or -1 if there has been none. */
+        public long fixAgeSeconds() {
+            long age = fixFreshness.ageMs();
+            return age < 0 ? -1 : age / 1000;
+        }
+
+        /** True when no valid fix has arrived for a while (or ever). */
+        public boolean isFixStale() {
+            return fixFreshness.isStale();
+        }
+
         public String receiverStatus() {
             return receiverStatus;
         }
@@ -54,6 +67,9 @@ public class ForegroundService extends Service {
 
     private static final String CHANNEL_ID = "foreground_service";
     private static final int NOTIFICATION_ID = 1;
+    // Walking-speed use: a fix older than this no longer says where we are.
+    private static final long FIX_STALE_MS = 5_000;
+    private static final long STALE_CHECK_MS = 1_000;
 
     private final IBinder binder = new LocalBinder();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -67,6 +83,20 @@ public class ForegroundService extends Service {
     private NotificationManager manager;
     private FixListener fixListener;
     private GnssFix latestFix;
+    private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
+    private boolean staleShown;
+    private final Runnable staleCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (fixFreshness.isStale() && !staleShown) {
+                staleShown = true;
+                mockPublisher.setAvailable(false);
+                builder.setContentText(getString(R.string.notification_no_fix));
+                manager.notify(NOTIFICATION_ID, builder.build());
+            }
+            mainHandler.postDelayed(this, STALE_CHECK_MS);
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -121,6 +151,7 @@ public class ForegroundService extends Service {
                 mainHandler.post(() -> onFix(fix));
             }
         });
+        mainHandler.postDelayed(staleCheck, STALE_CHECK_MS);
     }
 
     private StreamNmeaSource.TransportFactory receiverFactory() {
@@ -137,6 +168,8 @@ public class ForegroundService extends Service {
 
     private void onFix(GnssFix fix) {
         latestFix = fix;
+        fixFreshness.touch();
+        staleShown = false;
         mockPublisher.publish(fix);
         builder.setContentText(String.format(Locale.ROOT, "%.5f, %.5f",
                 fix.latitude, fix.longitude));

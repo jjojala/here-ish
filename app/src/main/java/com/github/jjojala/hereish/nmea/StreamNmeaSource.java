@@ -8,7 +8,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Reads NMEA lines from a {@link GnssTransport}, reconnecting with backoff, and
- * lets RTCM corrections be written back to the same receiver.
+ * lets RTCM corrections be written back to the same receiver. A connection that
+ * stays open but delivers no data for a while is treated as dead and reopened.
  */
 public final class StreamNmeaSource implements NmeaSource {
     public interface TransportFactory {
@@ -23,23 +24,35 @@ public final class StreamNmeaSource implements NmeaSource {
     private static final long MIN_BACKOFF_MS = 1_000;
     private static final long MAX_BACKOFF_MS = 15_000;
     private static final long HEALTHY_MS = 10_000;
+    private static final long STALL_TIMEOUT_MS = 10_000;
 
     private final TransportFactory factory;
     private final StatusListener status;
     private final long minBackoffMs;
+    private final long stallTimeoutMs;
+    private final Freshness data;
+    private volatile boolean stalled;
     private volatile boolean running;
     private volatile GnssTransport transport;
     private volatile OutputStream out;
     private Thread thread;
+    private Thread watchdog;
 
     public StreamNmeaSource(TransportFactory factory, StatusListener status) {
-        this(factory, status, MIN_BACKOFF_MS);
+        this(factory, status, MIN_BACKOFF_MS, STALL_TIMEOUT_MS);
     }
 
     StreamNmeaSource(TransportFactory factory, StatusListener status, long minBackoffMs) {
+        this(factory, status, minBackoffMs, STALL_TIMEOUT_MS);
+    }
+
+    StreamNmeaSource(TransportFactory factory, StatusListener status, long minBackoffMs,
+                     long stallTimeoutMs) {
         this.factory = factory;
         this.status = status;
         this.minBackoffMs = minBackoffMs;
+        this.stallTimeoutMs = stallTimeoutMs;
+        this.data = new Freshness(System::currentTimeMillis, stallTimeoutMs);
     }
 
     @Override
@@ -51,6 +64,9 @@ public final class StreamNmeaSource implements NmeaSource {
         thread = new Thread(() -> run(listener), "gnss-source");
         thread.setDaemon(true);
         thread.start();
+        watchdog = new Thread(this::watch, "gnss-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
     }
 
     @Override
@@ -63,6 +79,27 @@ public final class StreamNmeaSource implements NmeaSource {
         if (thread != null) {
             thread.interrupt();
             thread = null;
+        }
+        if (watchdog != null) {
+            watchdog.interrupt();
+            watchdog = null;
+        }
+    }
+
+    // Closing the transport makes the blocked read fail, which triggers the reconnect.
+    private void watch() {
+        long interval = Math.max(10, stallTimeoutMs / 4);
+        while (running) {
+            try {
+                Thread.sleep(interval);
+            } catch (InterruptedException e) {
+                return;
+            }
+            GnssTransport t = transport;
+            if (t != null && data.isStale()) {
+                stalled = true;
+                t.close();
+            }
         }
     }
 
@@ -98,10 +135,13 @@ public final class StreamNmeaSource implements NmeaSource {
                 }
                 status.onStatus("Connected");
                 connectedAt = System.currentTimeMillis();
+                stalled = false;
+                data.touch(); // grace period for the first data
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(t.input(), StandardCharsets.ISO_8859_1));
                 String line;
                 while (running && (line = reader.readLine()) != null) {
+                    data.touch();
                     line = line.trim();
                     if (line.startsWith("$")) {
                         listener.onSentence(line);
@@ -111,6 +151,10 @@ public final class StreamNmeaSource implements NmeaSource {
             } catch (IOException e) {
                 problem = e.getMessage();
             } finally {
+                if (stalled) {
+                    problem = "No data for " + stallTimeoutMs / 1000.0 + " s";
+                }
+                data.reset();
                 out = null;
                 GnssTransport t = transport;
                 transport = null;
