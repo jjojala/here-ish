@@ -15,10 +15,27 @@ public final class GnssFix {
     public final int satellites;
     /** UTC time of day as HH:MM:SS, or null when unknown. */
     public final String utcTime;
+    public final double pdop;
+    public final double vdop;
+    /** Receiver's horizontal accuracy estimate (1 sigma, metres) from GST or PUBX,00; else NaN. */
+    public final double hAccMeters;
+    /** Receiver's vertical accuracy estimate (1 sigma, metres) from GST or PUBX,00; else NaN. */
+    public final double vAccMeters;
+    /** Age of the differential corrections in seconds; NaN if unknown. */
+    public final double diffAgeSeconds;
 
     public GnssFix(double latitude, double longitude, double altitudeMeters,
                    double speedMetersPerSecond, double courseDegrees, double hdop,
                    int quality, int satellites, String utcTime) {
+        this(latitude, longitude, altitudeMeters, speedMetersPerSecond, courseDegrees, hdop,
+                quality, satellites, utcTime, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
+                Double.NaN);
+    }
+
+    public GnssFix(double latitude, double longitude, double altitudeMeters,
+                   double speedMetersPerSecond, double courseDegrees, double hdop,
+                   int quality, int satellites, String utcTime, double pdop, double vdop,
+                   double hAccMeters, double vAccMeters, double diffAgeSeconds) {
         this.latitude = latitude;
         this.longitude = longitude;
         this.altitudeMeters = altitudeMeters;
@@ -28,6 +45,24 @@ public final class GnssFix {
         this.quality = quality;
         this.satellites = satellites;
         this.utcTime = utcTime;
+        this.pdop = pdop;
+        this.vdop = vdop;
+        this.hAccMeters = hAccMeters;
+        this.vAccMeters = vAccMeters;
+        this.diffAgeSeconds = diffAgeSeconds;
+    }
+
+    /** Short name of the GGA fix quality. */
+    public String qualityName() {
+        switch (quality) {
+            case 0: return "No fix";
+            case 1: return "GNSS";
+            case 2: return "DGNSS";
+            case 4: return "RTK fixed";
+            case 5: return "RTK float";
+            case 6: return "Dead reckoning";
+            default: return "Quality " + quality;
+        }
     }
 
     @Override

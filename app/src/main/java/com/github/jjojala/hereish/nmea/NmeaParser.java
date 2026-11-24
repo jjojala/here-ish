@@ -6,6 +6,8 @@ package com.github.jjojala.hereish.nmea;
  */
 public final class NmeaParser {
     private static final double KNOTS_TO_MPS = 0.514444;
+    // GST/PUBX may arrive just after the GGA/RMC of the same epoch, so accept a small lag.
+    private static final double MAX_ACCURACY_AGE_S = 3;
 
     private double latitude = Double.NaN;
     private double longitude = Double.NaN;
@@ -16,6 +18,14 @@ public final class NmeaParser {
     private int quality;
     private int satellites = -1;
     private String utcTime;
+    private double pdop = Double.NaN;
+    private double vdop = Double.NaN;
+    private double diffAge = Double.NaN;
+    // Accuracy estimates (GST, PUBX,00) and the UTC time they belong to.
+    private double hAcc = Double.NaN;
+    private double vAcc = Double.NaN;
+    private double accTime = Double.NaN;
+    private double fixTime = Double.NaN;
 
     /**
      * Feeds one sentence.
@@ -28,10 +38,14 @@ public final class NmeaParser {
             return null;
         }
         String[] f = sentence.substring(1, sentence.lastIndexOf('*')).split(",", -1);
+        boolean updated;
+        if (f[0].equals("PUBX")) {
+            pubx(f);
+            return null;
+        }
         if (f[0].length() != 5) {
             return null;
         }
-        boolean updated;
         switch (f[0].substring(2)) {
             case "GGA":
                 updated = gga(f);
@@ -39,14 +53,23 @@ public final class NmeaParser {
             case "RMC":
                 updated = rmc(f);
                 break;
+            case "GST":
+                gst(f);
+                return null;
+            case "GSA":
+                gsa(f);
+                return null;
             default:
                 return null;
         }
         if (!updated) {
             return null;
         }
+        boolean accFresh = !Double.isNaN(accTime) && !Double.isNaN(fixTime)
+                && timeDifference(accTime, fixTime) <= MAX_ACCURACY_AGE_S;
         return new GnssFix(latitude, longitude, altitude, speed, course, hdop,
-                quality, satellites, utcTime);
+                quality, satellites, utcTime, pdop, vdop,
+                accFresh ? hAcc : Double.NaN, accFresh ? vAcc : Double.NaN, diffAge);
     }
 
     /** Returns true if the sentence has the form $...*HH and the checksum matches. */
@@ -86,6 +109,10 @@ public final class NmeaParser {
         hdop = number(f[8], Double.NaN);
         altitude = number(f[9], Double.NaN);
         utcTime = time(f[1]);
+        fixTime = seconds(f[1]);
+        if (f.length > 13) {
+            diffAge = number(f[13], diffAge);
+        }
         return quality != 0 && position(f[2], f[3], f[4], f[5]);
     }
 
@@ -95,9 +122,48 @@ public final class NmeaParser {
             return false;
         }
         utcTime = time(f[1]);
+        fixTime = seconds(f[1]);
         speed = number(f[7], Double.NaN) * KNOTS_TO_MPS;
         course = number(f[8], Double.NaN);
         return position(f[3], f[4], f[5], f[6]);
+    }
+
+    // $--GST,time,rmsRange,stdMajor,stdMinor,orient,stdLat,stdLon,stdAlt
+    private void gst(String[] f) {
+        if (f.length < 9) {
+            return;
+        }
+        double lat = number(f[6], Double.NaN);
+        double lon = number(f[7], Double.NaN);
+        double alt = number(f[8], Double.NaN);
+        accTime = seconds(f[1]);
+        hAcc = Math.sqrt(lat * lat + lon * lon); // NaN if either is missing
+        vAcc = alt;
+    }
+
+    // $--GSA,mode,fixType,sv x12,pdop,hdop,vdop[,systemId]
+    private void gsa(String[] f) {
+        if (f.length < 18) {
+            return;
+        }
+        pdop = number(f[15], Double.NaN);
+        vdop = number(f[17], Double.NaN);
+        if (Double.isNaN(hdop)) {
+            hdop = number(f[16], Double.NaN);
+        }
+    }
+
+    // u-blox $PUBX,00,time,lat,NS,lon,EW,altRef,navStat,hAcc,vAcc,SOG,COG,vVel,diffAge,
+    //                HDOP,VDOP,TDOP,numSvs,reserved,DR
+    private void pubx(String[] f) {
+        if (f.length < 18 || !f[1].equals("00")) {
+            return;
+        }
+        accTime = seconds(f[2]);
+        hAcc = number(f[9], Double.NaN);
+        vAcc = number(f[10], Double.NaN);
+        diffAge = number(f[14], diffAge);
+        vdop = number(f[16], vdop);
     }
 
     private boolean position(String lat, String ns, String lon, String ew) {
@@ -123,6 +189,25 @@ public final class NmeaParser {
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
+    }
+
+    /** UTC seconds of the day from hhmmss[.ss]; NaN if unknown. */
+    private static double seconds(String value) {
+        if (value.length() < 6) {
+            return Double.NaN;
+        }
+        try {
+            return Integer.parseInt(value.substring(0, 2)) * 3600
+                    + Integer.parseInt(value.substring(2, 4)) * 60
+                    + Double.parseDouble(value.substring(4));
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    private static double timeDifference(double a, double b) {
+        double d = Math.abs(a - b);
+        return Math.min(d, 86400 - d); // across midnight
     }
 
     private static String time(String value) {

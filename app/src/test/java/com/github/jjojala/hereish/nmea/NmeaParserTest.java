@@ -59,4 +59,48 @@ public class NmeaParserTest {
         assertNull(new NmeaParser().feed(
                 "$" + noFix + String.format("*%02X", NmeaParser.checksum(noFix))));
     }
+
+    private static String s(String body) {
+        return "$" + body + String.format("*%02X", NmeaParser.checksum(body));
+    }
+
+    @Test
+    public void gstGivesAccuracyForTheSameEpoch() {
+        NmeaParser p = new NmeaParser();
+        assertNull(p.feed(s("GNGST,123519.00,1.2,0.5,0.4,90,0.03,0.04,0.08")));
+        GnssFix fix = p.feed(GGA);
+        assertEquals(0.05, fix.hAccMeters, 1e-9);
+        assertEquals(0.08, fix.vAccMeters, 1e-9);
+    }
+
+    @Test
+    public void staleAccuracyIsIgnored() {
+        NmeaParser p = new NmeaParser();
+        p.feed(s("GNGST,123400.00,1.2,0.5,0.4,90,0.03,0.04,0.08"));
+        GnssFix fix = p.feed(GGA);
+        assertTrue(Double.isNaN(fix.hAccMeters));
+        assertTrue(Double.isNaN(fix.vAccMeters));
+    }
+
+    @Test
+    public void pubx00GivesAccuracyAndDops() {
+        NmeaParser p = new NmeaParser();
+        assertNull(p.feed(s("PUBX,00,123519.00,4807.038,N,01131.000,E,545.4,G3,0.012,0.020,"
+                + "0.1,84.4,0.0,1.0,0.8,1.1,0.9,18,0,0")));
+        GnssFix fix = p.feed(GGA);
+        assertEquals(0.012, fix.hAccMeters, 1e-9);
+        assertEquals(0.020, fix.vAccMeters, 1e-9);
+        assertEquals(1.1, fix.vdop, 1e-9);
+        assertEquals(1.0, fix.diffAgeSeconds, 1e-9);
+    }
+
+    @Test
+    public void gsaGivesDops() {
+        NmeaParser p = new NmeaParser();
+        assertNull(p.feed(s("GNGSA,A,3,01,02,03,04,05,06,07,08,,,,,1.8,1.0,1.5,1")));
+        GnssFix fix = p.feed(GGA);
+        assertEquals(1.8, fix.pdop, 1e-9);
+        assertEquals(1.5, fix.vdop, 1e-9);
+        assertEquals(0.9, fix.hdop, 1e-9);
+    }
 }

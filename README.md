@@ -12,6 +12,15 @@ testing without hardware), or a paired Bluetooth SPP receiver. The link
 reconnects with backoff, and RTCM corrections from NTRIP are written back to
 the same link. The Bluetooth transport has not been tried on real hardware yet.
 
+## Accuracy (u-blox ZED-F9P)
+
+The reported location accuracy comes from the receiver when possible: `$PUBX,00`
+(hAcc/vAcc) or `GST` (std-dev lat/lon/alt), otherwise HDOP x 3 m. HDOP, VDOP, PDOP
+and fix quality (RTK fixed/float, DGNSS) are parsed from `GGA`/`GSA`/`PUBX,00`.
+In u-center, enable `NMEA-GGA`, `RMC`, `GST`, `GSA` and `PUBX,00` output on the
+port you connect to (1 Hz is plenty for walking). Values older than 3 s relative
+to the fix are ignored.
+
 ## NTRIP
 
 Enter the caster, mountpoint and credentials under **NTRIP settings** and enable

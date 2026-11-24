@@ -138,12 +138,17 @@ public class MainActivity extends Activity {
 
     private void showFix(GnssFix fix) {
         fixView.setText(getString(R.string.fix_format, fix.utcTime, fix.latitude,
-                fix.longitude, fix.satellites, fix.quality));
+                fix.longitude, fix.satellites, fix.qualityName(),
+                metres(fix.hdop), metres(fix.hAccMeters), metres(fix.vAccMeters)));
         mockView.setText(binder != null && binder.isMockActive()
                 ? R.string.mock_active : R.string.mock_inactive);
         receiverView.setText(getString(R.string.receiver_status_format,
                 binder != null ? binder.receiverStatus() : ""));
         String ntrip = binder != null ? binder.ntripStatus() : null;
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
+    }
+
+    private static String metres(double value) {
+        return Double.isNaN(value) ? "-" : String.format(java.util.Locale.ROOT, "%.3f", value);
     }
 }
