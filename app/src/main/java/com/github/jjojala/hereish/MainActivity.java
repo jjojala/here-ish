@@ -25,10 +25,8 @@ public class MainActivity extends Activity {
     private TextView fixView;
     private View startButton;
     private View stopButton;
-    private View gnssButton;
-    private View ntripButton;
+    private View settingsButton;
     private TextView batteryView;
-    private View batteryButton;
     private TextView fixAgeView;
     private TextView satelliteSummaryView;
     private TextView mockView;
@@ -63,14 +61,10 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
-        ((android.widget.CheckBox) findViewById(R.id.audio_alerts))
-                .setChecked(new AlertSettings(this).isAudioEnabled());
         startButton = findViewById(R.id.start_button);
         stopButton = findViewById(R.id.stop_button);
-        gnssButton = findViewById(R.id.gnss_button);
-        ntripButton = findViewById(R.id.ntrip_button);
+        settingsButton = findViewById(R.id.settings_button);
         batteryView = findViewById(R.id.battery_status);
-        batteryButton = findViewById(R.id.battery_button);
         fixAgeView = findViewById(R.id.fix_age);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
         mockView = findViewById(R.id.mock_status);
@@ -153,30 +147,17 @@ public class MainActivity extends Activity {
         boolean running = ForegroundService.isRunning();
         startButton.setEnabled(!running);
         stopButton.setEnabled(running);
-        gnssButton.setEnabled(!running);
-        ntripButton.setEnabled(!running);
+        settingsButton.setEnabled(!running);
     }
 
     private void updateBatteryStatus() {
         boolean exempt = KeepAlive.isBatteryExempt(this);
         batteryView.setText(exempt ? R.string.battery_exempt : R.string.battery_not_exempt);
-        batteryButton.setVisibility(exempt ? View.GONE : View.VISIBLE);
+        batteryView.setClickable(!exempt);
     }
 
-    public void toggleAudioAlerts(View view) {
-        new AlertSettings(this).setAudioEnabled(((android.widget.CheckBox) view).isChecked());
-    }
-
-    public void openGnssSettings(View view) {
-        startActivity(new Intent(this, GnssSettingsActivity.class));
-    }
-
-    public void openNtripSettings(View view) {
-        startActivity(new Intent(this, NtripSettingsActivity.class));
-    }
-
-    public void openDeveloperOptions(View view) {
-        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+    public void openSettings(View view) {
+        startActivity(new Intent(this, SettingsActivity.class));
     }
 
     public void stopService(View view) {

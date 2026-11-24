@@ -25,6 +25,12 @@ In u-center, enable `NMEA-GGA`, `RMC`, `GST`, `GSA`, `GSV` and `PUBX,00` output 
 port you connect to (1 Hz is plenty for walking). Values older than 3 s relative
 to the fix are ignored.
 
+## Settings
+
+All settings (receiver, NTRIP, alerts, system shortcuts) are on one **Settings** screen
+and are saved together with **Save**. They are read when the service starts, so the
+Settings button is disabled while the service runs.
+
 ## Reliability
 
 - **Silent link:** if the receiver connection stays open but sends nothing for 10 s,
@@ -41,7 +47,7 @@ restarted by the system if the process is killed. Android and device makers stil
 stop background apps to save battery, and **only the user can allow this**; the main
 screen shows the state and a button for the system dialog.
 
-1. Tap **Allow background running** and accept (any Android 6+ device).
+1. Tap the battery warning on the main screen (or **Settings > System > Allow background running**) and accept (any Android 6+ device).
 2. Settings > Apps > here-ish > Battery: choose **Unrestricted** if offered.
 3. **Samsung (One UI):** Settings > Battery (Device care) > Background usage limits:
    turn off *Put unused apps to sleep* and add here-ish to *Never sleeping apps*.
@@ -57,8 +63,7 @@ If the system stops the app anyway, the stale-fix warning shows the age of the l
 A short tone plays when the fix type degrades (RTK fixed > RTK float > DGNSS > GNSS;
 at most once per 5 s). When the fix is lost (no valid fix for 5 s) a loud alarm tone
 plays on the alarm stream, repeating every 10 s until a fix returns. Recovery is
-silent. Switch it off with the checkbox on the main screen (applies when the service
-is next started).
+silent. Switch it off under **Settings > Alerts** (applies when the service is next started).
 
 ## Status notification
 
@@ -70,7 +75,7 @@ ring = RTK float/DGNSS, dot = GNSS, warning = no fix). It is hidden on the lock 
 
 ## NTRIP
 
-Enter the caster, mountpoint and credentials under **NTRIP settings** and enable
+Enter the caster, mountpoint and credentials under **Settings > NTRIP** and enable
 it; it applies when the service starts. The client supports NTRIP Rev1 and
 Rev2, optional TLS, reconnects with backoff, and sends the current GGA sentence
 to the caster every 10 s (for VRS mountpoints). The status is shown in the app.

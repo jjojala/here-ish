@@ -26,10 +26,7 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".GnssSettingsActivity"
-            android:exported="false" />
-        <activity
-            android:name=".NtripSettingsActivity"
+            android:name=".SettingsActivity"
             android:exported="false" />
         <service
             android:name=".ForegroundService"

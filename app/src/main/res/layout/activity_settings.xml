@@ -1,0 +1,155 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="0dp"
+            android:text="@string/section_receiver"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+
+        <RadioGroup
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/source_simulated"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/source_simulated" />
+
+            <RadioButton
+                android:id="@+id/source_tcp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/source_tcp" />
+
+            <RadioButton
+                android:id="@+id/source_bluetooth"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/source_bluetooth" />
+        </RadioGroup>
+
+        <EditText
+            android:id="@+id/tcp_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/tcp_host"
+            android:inputType="textUri" />
+
+        <EditText
+            android:id="@+id/tcp_port"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/tcp_port"
+            android:inputType="number" />
+
+        <Spinner
+            android:id="@+id/bt_devices"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:text="@string/section_ntrip"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+
+        <CheckBox
+            android:id="@+id/ntrip_enabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_enabled" />
+
+        <EditText
+            android:id="@+id/ntrip_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_host"
+            android:inputType="textUri" />
+
+        <EditText
+            android:id="@+id/ntrip_port"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_port"
+            android:inputType="number" />
+
+        <CheckBox
+            android:id="@+id/ntrip_tls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_tls" />
+
+        <EditText
+            android:id="@+id/ntrip_mountpoint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_mountpoint"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/ntrip_user"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_user"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/ntrip_password"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_password"
+            android:inputType="textPassword" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:text="@string/section_alerts"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+        <CheckBox
+            android:id="@+id/audio_alerts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/audio_alerts" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:text="@string/section_system"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="allowBackgroundRunning"
+            android:text="@string/battery_settings" />
+
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="openDeveloperOptions"
+            android:text="@string/developer_options" />
+
+        <Button
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:onClick="save"
+            android:text="@string/settings_save" />
+    </LinearLayout>
+</ScrollView>
