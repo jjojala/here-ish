@@ -36,6 +36,8 @@ public class SettingsActivity extends Activity {
 
     private CheckBox ntripEnabled;
     private CheckBox ntripTls;
+    private CheckBox ntripSendGga;
+    private CheckBox btSecure;
     private EditText ntripHost;
     private EditText ntripPort;
     private EditText ntripMountpoint;
@@ -56,6 +58,8 @@ public class SettingsActivity extends Activity {
         devices = findViewById(R.id.bt_devices);
         ntripEnabled = findViewById(R.id.ntrip_enabled);
         ntripTls = findViewById(R.id.ntrip_tls);
+        ntripSendGga = findViewById(R.id.ntrip_send_gga);
+        btSecure = findViewById(R.id.bt_secure);
         ntripHost = findViewById(R.id.ntrip_host);
         ntripPort = findViewById(R.id.ntrip_port);
         ntripMountpoint = findViewById(R.id.ntrip_mountpoint);
@@ -75,6 +79,8 @@ public class SettingsActivity extends Activity {
         NtripConfig c = ntripSettings.load();
         ntripEnabled.setChecked(ntripSettings.isEnabled());
         ntripTls.setChecked(c.tls);
+        ntripSendGga.setChecked(ntripSettings.sendsPosition());
+        btSecure.setChecked(settings.bluetoothSecure());
         ntripHost.setText(c.host);
         ntripPort.setText(String.valueOf(c.port));
         ntripMountpoint.setText(c.mountpoint);
@@ -129,9 +135,9 @@ public class SettingsActivity extends Activity {
         String address = selected >= 0 && selected < addresses.size()
                 ? addresses.get(selected) : "";
         new GnssSettings(this).save(source, tcpHost.getText().toString().trim(),
-                port(tcpPort, 10110), address);
+                port(tcpPort, 10110), address, btSecure.isChecked());
 
-        new NtripSettings(this).save(ntripEnabled.isChecked(), new NtripConfig(
+        new NtripSettings(this).save(ntripEnabled.isChecked(), ntripSendGga.isChecked(), new NtripConfig(
                 ntripHost.getText().toString().trim(), port(ntripPort, 2101),
                 ntripMountpoint.getText().toString().trim().replaceFirst("^/", ""),
                 ntripUser.getText().toString().trim(), ntripPassword.getText().toString(),

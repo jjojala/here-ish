@@ -19,6 +19,10 @@ final class NtripSettings {
         return prefs.getBoolean("enabled", false);
     }
 
+    boolean sendsPosition() {
+        return prefs.getBoolean("send_gga", true);
+    }
+
     NtripConfig load() {
         return new NtripConfig(
                 prefs.getString("host", ""),
@@ -29,9 +33,10 @@ final class NtripSettings {
                 prefs.getBoolean("tls", false));
     }
 
-    void save(boolean enabled, NtripConfig c) {
+    void save(boolean enabled, boolean sendPosition, NtripConfig c) {
         prefs.edit()
                 .putBoolean("enabled", enabled)
+                .putBoolean("send_gga", sendPosition)
                 .putString("host", c.host)
                 .putInt("port", c.port)
                 .putString("mountpoint", c.mountpoint)

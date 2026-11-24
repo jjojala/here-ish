@@ -86,6 +86,7 @@ public class ForegroundService extends Service {
     private volatile String receiverStatus = "";
     private MockLocationPublisher mockPublisher;
     private NtripClient ntrip;
+    private volatile boolean sendPosition = true;
     private volatile String ntripStatus;
     private Notification.Builder builder;
     private NotificationManager manager;
@@ -151,6 +152,7 @@ public class ForegroundService extends Service {
 
         NtripSettings settings = new NtripSettings(this);
         NtripConfig ntripConfig = settings.load();
+        sendPosition = settings.sendsPosition();
         if (settings.isEnabled() && ntripConfig.isComplete()) {
             ntrip = new NtripClient(ntripConfig, (data, length) -> {
                         StreamNmeaSource receiver = source;
@@ -167,7 +169,7 @@ public class ForegroundService extends Service {
 
         source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
         source.start(sentence -> {
-            if (ntrip != null && sentence.contains("GGA,")) {
+            if (ntrip != null && sendPosition && sentence.contains("GGA,")) {
                 ntrip.setPosition(sentence);
             }
             GnssFix fix = parser.feed(sentence);
@@ -184,7 +186,8 @@ public class ForegroundService extends Service {
             case GnssSettings.TCP:
                 return () -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort());
             case GnssSettings.BLUETOOTH:
-                return () -> BluetoothSppTransport.open(gnss.bluetoothAddress());
+                return () -> BluetoothSppTransport.open(
+                        gnss.bluetoothAddress(), gnss.bluetoothSecure());
             default:
                 return SimulatedTransport::new;
         }

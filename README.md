@@ -10,7 +10,8 @@ Under **Receiver settings** choose where NMEA comes from: the built-in
 simulated receiver (default), NMEA over TCP (e.g. `socat`/`gpsfake` on a PC, for
 testing without hardware), or a paired Bluetooth SPP receiver. The link
 reconnects with backoff, and RTCM corrections from NTRIP are written back to
-the same link. The Bluetooth transport has not been tried on real hardware yet.
+the same link. The Bluetooth transport has not been tried on real hardware yet. If a receiver
+won't connect, turn off "Secure Bluetooth connection" in Settings.
 
 ## Accuracy (u-blox ZED-F9P)
 

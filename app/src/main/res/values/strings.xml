@@ -37,6 +37,8 @@
     <string name="ntrip_enabled">Use NTRIP corrections</string>
     <string name="ntrip_host">Caster host</string>
     <string name="ntrip_port">Port (usually 2101)</string>
+    <string name="bt_secure">Secure Bluetooth connection (turn off if the receiver won\'t connect)</string>
+    <string name="ntrip_send_gga">Send position (GGA) to the caster</string>
     <string name="ntrip_tls">Use TLS</string>
     <string name="ntrip_mountpoint">Mountpoint</string>
     <string name="ntrip_user">User</string>

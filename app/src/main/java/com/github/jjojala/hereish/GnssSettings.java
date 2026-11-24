@@ -31,8 +31,13 @@ final class GnssSettings {
         return prefs.getString("bt_address", "");
     }
 
-    void save(String source, String tcpHost, int tcpPort, String bluetoothAddress) {
-        prefs.edit().putString("source", source).putString("tcp_host", tcpHost)
+    boolean bluetoothSecure() {
+        return prefs.getBoolean("bt_secure", true);
+    }
+
+    void save(String source, String tcpHost, int tcpPort, String bluetoothAddress,
+              boolean bluetoothSecure) {
+        prefs.edit().putBoolean("bt_secure", bluetoothSecure).putString("source", source).putString("tcp_host", tcpHost)
                 .putInt("tcp_port", tcpPort).putString("bt_address", bluetoothAddress).apply();
     }
 }

@@ -38,8 +38,8 @@ public class ServiceSmokeTest {
     @Before
     public void useSimulatedReceiverWithoutNtrip() {
         Context context = ApplicationProvider.getApplicationContext();
-        new GnssSettings(context).save(GnssSettings.SIMULATED, "", 10110, "");
-        new NtripSettings(context).save(false,
+        new GnssSettings(context).save(GnssSettings.SIMULATED, "", 10110, "", true);
+        new NtripSettings(context).save(false, true,
                 new com.github.jjojala.hereish.ntrip.NtripConfig("", 2101, "", "", "", false));
     }
 
