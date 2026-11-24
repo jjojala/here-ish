@@ -129,3 +129,11 @@ including any Google Play policy requirements.
 
 The Android GitHub Actions workflow also builds the debug APK and publishes it
 as an artifact.
+## Testing
+
+- `./gradlew testDebugUnitTest createDebugUnitTestCoverageReport`: JUnit tests plus a
+  JaCoCo report in `app/build/reports/coverage/test/debug` (also a CI artifact).
+- `./gradlew lintDebug`: Android lint (report only for now; CI artifact).
+- `./gradlew connectedDebugAndroidTest`: a smoke test that runs the real service on
+  the simulated receiver; CI runs it on an Android 7.1 (API 25) emulator, the oldest
+  supported tablet (Galaxy Tab Active2).
