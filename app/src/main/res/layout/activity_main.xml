@@ -73,53 +73,18 @@
         android:layout_height="wrap_content"
         android:paddingTop="8dp" />
 
-    <CheckBox
-        android:id="@+id/audio_alerts"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:onClick="toggleAudioAlerts"
-        android:text="@string/audio_alerts" />
-
     <TextView
         android:id="@+id/battery_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:onClick="allowBackgroundRunning"
         android:paddingTop="8dp" />
 
     <Button
-        android:id="@+id/battery_button"
+        android:id="@+id/settings_button"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:onClick="allowBackgroundRunning"
-        android:text="@string/battery_settings" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/gnss_button"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:onClick="openGnssSettings"
-            android:text="@string/gnss_settings" />
-
-        <Button
-            android:id="@+id/ntrip_button"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:onClick="openNtripSettings"
-            android:text="@string/ntrip_settings" />
-
-        <Button
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:onClick="openDeveloperOptions"
-            android:text="@string/developer_options" />
-    </LinearLayout>
+        android:onClick="openSettings"
+        android:text="@string/settings" />
 </LinearLayout>
 </ScrollView>
