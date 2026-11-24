@@ -49,7 +49,7 @@ public class ForegroundService extends Service {
         }
 
         public String receiverStatus() {
-            return receiverStatus;
+            return receiverStatus + " · " + sentenceCount + " NMEA sentences";
         }
 
         /** Human-readable NTRIP state, or null when NTRIP is off. */
@@ -84,6 +84,7 @@ public class ForegroundService extends Service {
     private final NmeaParser parser = new NmeaParser();
     private volatile StreamNmeaSource source;
     private volatile String receiverStatus = "";
+    private volatile long sentenceCount;
     private MockLocationPublisher mockPublisher;
     private NtripClient ntrip;
     private volatile boolean sendPosition = true;
@@ -168,7 +169,9 @@ public class ForegroundService extends Service {
         }
 
         source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
+        sentenceCount = 0;
         source.start(sentence -> {
+            sentenceCount++;
             if (ntrip != null && sendPosition && sentence.contains("GGA,")) {
                 ntrip.setPosition(sentence);
             }
