@@ -39,6 +39,12 @@
                 android:text="@string/source_bluetooth" />
         </RadioGroup>
 
+        <CheckBox
+            android:id="@+id/bt_secure"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/bt_secure" />
+
         <EditText
             android:id="@+id/tcp_host"
             android:layout_width="match_parent"
@@ -85,6 +91,12 @@
             android:layout_height="wrap_content"
             android:hint="@string/ntrip_port"
             android:inputType="number" />
+
+        <CheckBox
+            android:id="@+id/ntrip_send_gga"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_send_gga" />
 
         <CheckBox
             android:id="@+id/ntrip_tls"

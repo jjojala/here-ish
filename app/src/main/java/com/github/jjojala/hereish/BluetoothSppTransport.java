@@ -20,7 +20,7 @@ final class BluetoothSppTransport implements GnssTransport {
 
     /** Requires BLUETOOTH_CONNECT (API 31+), checked by the caller; failures surface as IOException. */
     @SuppressLint("MissingPermission")
-    static BluetoothSppTransport open(String address) throws IOException {
+    static BluetoothSppTransport open(String address, boolean secure) throws IOException {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null || !adapter.isEnabled()) {
             throw new IOException("Bluetooth is off");
@@ -28,7 +28,8 @@ final class BluetoothSppTransport implements GnssTransport {
         BluetoothSocket socket;
         try {
             BluetoothDevice device = adapter.getRemoteDevice(address);
-            socket = device.createRfcommSocketToServiceRecord(SPP);
+            socket = secure ? device.createRfcommSocketToServiceRecord(SPP)
+                    : device.createInsecureRfcommSocketToServiceRecord(SPP);
             adapter.cancelDiscovery();
             socket.connect();
         } catch (IllegalArgumentException | SecurityException e) {
