@@ -52,6 +52,14 @@ screen shows the state and a button for the system dialog.
 
 If the system stops the app anyway, the stale-fix warning shows the age of the last fix.
 
+## Sound alerts
+
+A short tone plays when the fix type degrades (RTK fixed > RTK float > DGNSS > GNSS;
+at most once per 5 s). When the fix is lost (no valid fix for 5 s) a loud alarm tone
+plays on the alarm stream, repeating every 10 s until a fix returns. Recovery is
+silent. Switch it off with the checkbox on the main screen (applies when the service
+is next started).
+
 ## NTRIP
 
 Enter the caster, mountpoint and credentials under **NTRIP settings** and enable

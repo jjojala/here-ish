@@ -1,0 +1,43 @@
+package com.github.jjojala.hereish.nmea;
+
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.DEGRADED;
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.LOST;
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.NONE;
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+public class FixAlertsTest {
+    @Test
+    public void degradationAlertsButImprovementAndFirstFixDoNot() {
+        FixAlerts a = new FixAlerts();
+        assertEquals(NONE, a.onFix(1, 0));       // first fix
+        assertEquals(NONE, a.onFix(5, 1_000));   // GNSS -> float: better
+        assertEquals(NONE, a.onFix(4, 2_000));   // float -> fixed: better
+        assertEquals(DEGRADED, a.onFix(5, 3_000)); // fixed -> float
+        assertEquals(NONE, a.onFix(5, 4_000));   // unchanged
+    }
+
+    @Test
+    public void degradationAlertsAreRateLimited() {
+        FixAlerts a = new FixAlerts();
+        a.onFix(4, 0);
+        assertEquals(DEGRADED, a.onFix(5, 1_000));
+        a.onFix(4, 1_500);
+        assertEquals(NONE, a.onFix(5, 2_000)); // within 5 s of the last alert
+        a.onFix(4, 7_000);
+        assertEquals(DEGRADED, a.onFix(5, 8_000));
+    }
+
+    @Test
+    public void lossAlertsRepeatUntilRecoveryWhichIsSilent() {
+        FixAlerts a = new FixAlerts();
+        assertEquals(NONE, a.onStale(0));        // never had a fix
+        a.onFix(4, 1_000);
+        assertEquals(LOST, a.onStale(6_000));
+        assertEquals(NONE, a.onStale(7_000));
+        assertEquals(LOST, a.onStale(16_000));
+        assertEquals(NONE, a.onFix(1, 20_000));  // recovered, worse type: not a degradation
+        assertEquals(LOST, a.onStale(30_000));   // lost again: alert immediately
+    }
+}

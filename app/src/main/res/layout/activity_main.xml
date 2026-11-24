@@ -59,6 +59,13 @@
         android:layout_height="wrap_content"
         android:paddingTop="8dp" />
 
+    <CheckBox
+        android:id="@+id/audio_alerts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:onClick="toggleAudioAlerts"
+        android:text="@string/audio_alerts" />
+
     <TextView
         android:id="@+id/battery_status"
         android:layout_width="match_parent"

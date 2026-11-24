@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
+        ((android.widget.CheckBox) findViewById(R.id.audio_alerts))
+                .setChecked(new AlertSettings(this).isAudioEnabled());
         batteryView = findViewById(R.id.battery_status);
         batteryButton = findViewById(R.id.battery_button);
         fixAgeView = findViewById(R.id.fix_age);
@@ -140,6 +142,10 @@ public class MainActivity extends Activity {
         boolean exempt = KeepAlive.isBatteryExempt(this);
         batteryView.setText(exempt ? R.string.battery_exempt : R.string.battery_not_exempt);
         batteryButton.setVisibility(exempt ? View.GONE : View.VISIBLE);
+    }
+
+    public void toggleAudioAlerts(View view) {
+        new AlertSettings(this).setAudioEnabled(((android.widget.CheckBox) view).isChecked());
     }
 
     public void openGnssSettings(View view) {
