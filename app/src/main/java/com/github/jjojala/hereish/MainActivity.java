@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             updateFixAge();
+            updateStatusLines();
             updateButtons();
             handler.postDelayed(this, 1000);
         }
@@ -193,9 +194,15 @@ public class MainActivity extends Activity {
                 + "\n" + signalText(fix));
         mockView.setText(binder != null && binder.isMockActive()
                 ? R.string.mock_active : R.string.mock_inactive);
-        receiverView.setText(getString(R.string.receiver_status_format,
-                binder != null ? binder.receiverStatus() : ""));
-        String ntrip = binder != null ? binder.ntripStatus() : null;
+        updateStatusLines();
+    }
+
+    private void updateStatusLines() {
+        if (binder == null) {
+            return;
+        }
+        receiverView.setText(getString(R.string.receiver_status_format, binder.receiverStatus()));
+        String ntrip = binder.ntripStatus();
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
     }
 
