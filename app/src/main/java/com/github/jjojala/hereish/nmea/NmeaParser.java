@@ -26,6 +26,11 @@ public final class NmeaParser {
     private double vAcc = Double.NaN;
     private double accTime = Double.NaN;
     private double fixTime = Double.NaN;
+    // Completed GSV lists per talker and signal id, and ones being received.
+    private final java.util.Map<String, java.util.List<Satellite>> viewComplete = new java.util.HashMap<>();
+    private final java.util.Map<String, java.util.List<Satellite>> viewPending = new java.util.HashMap<>();
+    // Satellites used per constellation ("constellation:id"), from the latest GSA of each.
+    private final java.util.Map<String, java.util.Set<Integer>> usedByConstellation = new java.util.HashMap<>();
 
     /**
      * Feeds one sentence.
@@ -59,6 +64,9 @@ public final class NmeaParser {
             case "GSA":
                 gsa(f);
                 return null;
+            case "GSV":
+                gsv(f);
+                return null;
             default:
                 return null;
         }
@@ -69,7 +77,8 @@ public final class NmeaParser {
                 && timeDifference(accTime, fixTime) <= MAX_ACCURACY_AGE_S;
         return new GnssFix(latitude, longitude, altitude, speed, course, hdop,
                 quality, satellites, utcTime, pdop, vdop,
-                accFresh ? hAcc : Double.NaN, accFresh ? vAcc : Double.NaN, diffAge);
+                accFresh ? hAcc : Double.NaN, accFresh ? vAcc : Double.NaN, diffAge,
+                satellitesInView());
     }
 
     /** Returns true if the sentence has the form $...*HH and the checksum matches. */
@@ -146,11 +155,75 @@ public final class NmeaParser {
         if (f.length < 18) {
             return;
         }
+        String constellation = f.length > 18 ? Satellite.constellationOfSystemId(f[18]) : null;
+        if (constellation == null) {
+            constellation = Satellite.constellationOfTalker(f[0].substring(0, 2));
+        }
+        java.util.Set<Integer> used = new java.util.HashSet<>();
+        for (int i = 3; i < 15; i++) {
+            int id = (int) number(f[i], -1);
+            if (id >= 0) {
+                used.add(id);
+            }
+        }
+        // Without a constellation (GN talker, no system id) the ids are matched alone.
+        usedByConstellation.put(constellation == null ? "" : constellation, used);
         pdop = number(f[15], Double.NaN);
         vdop = number(f[17], Double.NaN);
         if (Double.isNaN(hdop)) {
             hdop = number(f[16], Double.NaN);
         }
+    }
+
+    // $--GSV,total,number,inView,(id,elevation,azimuth,snr)x1-4[,signalId]
+    private void gsv(String[] f) {
+        String constellation = Satellite.constellationOfTalker(f[0].substring(0, 2));
+        if (constellation == null || f.length < 4) {
+            return;
+        }
+        int total = (int) number(f[1], 0);
+        int number = (int) number(f[2], 0);
+        boolean hasSignal = (f.length - 4) % 4 == 1;
+        String key = f[0].substring(0, 2) + "/" + (hasSignal ? f[f.length - 1] : "");
+        java.util.List<Satellite> pending = viewPending.get(key);
+        if (number == 1 || pending == null) {
+            pending = new java.util.ArrayList<>();
+            viewPending.put(key, pending);
+        }
+        for (int i = 4; i + 3 < f.length; i += 4) {
+            int id = (int) number(f[i], -1);
+            if (id >= 0) {
+                pending.add(new Satellite(constellation, id, (int) number(f[i + 1], -1),
+                        (int) number(f[i + 2], -1), (int) number(f[i + 3], -1), false));
+            }
+        }
+        if (number == total) {
+            viewComplete.put(key, pending);
+            viewPending.remove(key);
+        }
+    }
+
+    private java.util.List<Satellite> satellitesInView() {
+        // The same satellite may be reported once per signal band; keep the strongest.
+        java.util.Map<String, Satellite> merged = new java.util.TreeMap<>();
+        for (java.util.List<Satellite> list : viewComplete.values()) {
+            for (Satellite s : list) {
+                String key = String.format(java.util.Locale.ROOT, "%s:%03d", s.constellation, s.id);
+                Satellite old = merged.get(key);
+                if (old == null || s.snr > old.snr) {
+                    merged.put(key, s);
+                }
+            }
+        }
+        java.util.List<Satellite> result = new java.util.ArrayList<>();
+        for (Satellite s : merged.values()) {
+            java.util.Set<Integer> used = usedByConstellation.get(s.constellation);
+            java.util.Set<Integer> anyUsed = usedByConstellation.get("");
+            boolean isUsed = (used != null && used.contains(s.id))
+                    || (anyUsed != null && anyUsed.contains(s.id));
+            result.add(new Satellite(s.constellation, s.id, s.elevation, s.azimuth, s.snr, isUsed));
+        }
+        return result;
     }
 
     // u-blox $PUBX,00,time,lat,NS,lon,EW,altRef,navStat,hAcc,vAcc,SOG,COG,vVel,diffAge,

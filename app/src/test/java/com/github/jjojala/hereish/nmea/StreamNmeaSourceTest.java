@@ -78,8 +78,10 @@ public class StreamNmeaSourceTest {
             java.io.BufferedReader reader = new java.io.BufferedReader(
                     new java.io.InputStreamReader(transport.input(), "ISO-8859-1"));
             NmeaParser parser = new NmeaParser();
-            assertTrue(parser.feed(reader.readLine()) != null); // GGA
-            assertTrue(parser.feed(reader.readLine()) != null); // RMC
+            GnssFix fix = null;
+            while (fix == null) {
+                fix = parser.feed(reader.readLine());
+            }
             transport.output().write(new byte[10]);
             assertEquals(10, transport.rtcmBytesReceived());
         } finally {

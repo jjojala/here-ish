@@ -23,6 +23,8 @@ public final class GnssFix {
     public final double vAccMeters;
     /** Age of the differential corrections in seconds; NaN if unknown. */
     public final double diffAgeSeconds;
+    /** Satellites in view (empty if the receiver sends no GSV), sorted by constellation and id. */
+    public final java.util.List<Satellite> satellitesInView;
 
     public GnssFix(double latitude, double longitude, double altitudeMeters,
                    double speedMetersPerSecond, double courseDegrees, double hdop,
@@ -36,6 +38,16 @@ public final class GnssFix {
                    double speedMetersPerSecond, double courseDegrees, double hdop,
                    int quality, int satellites, String utcTime, double pdop, double vdop,
                    double hAccMeters, double vAccMeters, double diffAgeSeconds) {
+        this(latitude, longitude, altitudeMeters, speedMetersPerSecond, courseDegrees, hdop,
+                quality, satellites, utcTime, pdop, vdop, hAccMeters, vAccMeters,
+                diffAgeSeconds, java.util.Collections.<Satellite>emptyList());
+    }
+
+    public GnssFix(double latitude, double longitude, double altitudeMeters,
+                   double speedMetersPerSecond, double courseDegrees, double hdop,
+                   int quality, int satellites, String utcTime, double pdop, double vdop,
+                   double hAccMeters, double vAccMeters, double diffAgeSeconds,
+                   java.util.List<Satellite> satellitesInView) {
         this.latitude = latitude;
         this.longitude = longitude;
         this.altitudeMeters = altitudeMeters;
@@ -50,6 +62,8 @@ public final class GnssFix {
         this.hAccMeters = hAccMeters;
         this.vAccMeters = vAccMeters;
         this.diffAgeSeconds = diffAgeSeconds;
+        this.satellitesInView = java.util.Collections.unmodifiableList(
+                new java.util.ArrayList<>(satellitesInView));
     }
 
     /** Short name of the GGA fix quality. */
