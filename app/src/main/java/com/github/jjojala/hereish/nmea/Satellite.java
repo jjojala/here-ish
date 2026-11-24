@@ -74,4 +74,26 @@ public final class Satellite {
         }
         return sb.toString();
     }
+
+    /** Mean SNR (dB-Hz) of the used satellites that are tracked; NaN if there are none. */
+    public static double averageUsedSnr(List<Satellite> satellites) {
+        double sum = 0;
+        int n = 0;
+        for (Satellite s : satellites) {
+            if (s.used && s.snr > 0) {
+                sum += s.snr;
+                n++;
+            }
+        }
+        return n == 0 ? Double.NaN : sum / n;
+    }
+
+    /** Overall signal quality of the used satellites: 0 (none) to 5 (excellent). */
+    public static int signalLevel(List<Satellite> satellites) {
+        double avg = averageUsedSnr(satellites);
+        if (Double.isNaN(avg)) {
+            return 0;
+        }
+        return avg < 25 ? 1 : avg < 32 ? 2 : avg < 38 ? 3 : avg < 43 ? 4 : 5;
+    }
 }

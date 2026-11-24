@@ -133,4 +133,19 @@ public class NmeaParserTest {
         assertEquals(1, p.feed(GGA).satellitesInView.size());
         assertEquals(44, p.feed(GGA).satellitesInView.get(0).snr);
     }
+
+    @Test
+    public void signalLevelSummarisesUsedSatellites() {
+        java.util.List<Satellite> none = java.util.Collections.emptyList();
+        assertEquals(0, Satellite.signalLevel(none));
+        assertEquals(1, Satellite.signalLevel(java.util.Arrays.asList(
+                new Satellite("GPS", 1, 50, 10, 20, true),
+                new Satellite("GPS", 2, 50, 10, 50, false)))); // unused are ignored
+        assertEquals(5, Satellite.signalLevel(java.util.Arrays.asList(
+                new Satellite("GPS", 1, 50, 10, 45, true),
+                new Satellite("GPS", 2, 50, 10, 47, true))));
+        assertEquals(36.0, Satellite.averageUsedSnr(java.util.Arrays.asList(
+                new Satellite("GPS", 1, 50, 10, 30, true),
+                new Satellite("GPS", 2, 50, 10, 42, true))), 1e-9);
+    }
 }

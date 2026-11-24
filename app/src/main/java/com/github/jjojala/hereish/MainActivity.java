@@ -22,7 +22,6 @@ public class MainActivity extends Activity {
 
     private TextView fixView;
     private TextView satelliteSummaryView;
-    private SatelliteView satelliteView;
     private TextView mockView;
     private TextView ntripView;
     private TextView receiverView;
@@ -47,7 +46,6 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
-        satelliteView = findViewById(R.id.satellites);
         mockView = findViewById(R.id.mock_status);
         ntripView = findViewById(R.id.ntrip_status);
         receiverView = findViewById(R.id.receiver_status);
@@ -126,7 +124,6 @@ public class MainActivity extends Activity {
         fixView.setText(R.string.no_fix);
         mockView.setText("");
         satelliteSummaryView.setText("");
-        satelliteView.setSatellites(java.util.Collections.<Satellite>emptyList());
         ntripView.setText("");
         receiverView.setText("");
     }
@@ -147,15 +144,26 @@ public class MainActivity extends Activity {
         fixView.setText(getString(R.string.fix_format, fix.utcTime, fix.latitude,
                 fix.longitude, fix.satellites, fix.qualityName(),
                 metres(fix.hdop), metres(fix.hAccMeters), metres(fix.vAccMeters)));
-        satelliteView.setSatellites(fix.satellitesInView);
         satelliteSummaryView.setText(fix.satellitesInView.isEmpty() ? ""
-                : getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView)));
+                : getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView))
+                + "\n" + signalText(fix));
         mockView.setText(binder != null && binder.isMockActive()
                 ? R.string.mock_active : R.string.mock_inactive);
         receiverView.setText(getString(R.string.receiver_status_format,
                 binder != null ? binder.receiverStatus() : ""));
         String ntrip = binder != null ? binder.ntripStatus() : null;
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
+    }
+
+    private String signalText(GnssFix fix) {
+        int level = Satellite.signalLevel(fix.satellitesInView);
+        StringBuilder dots = new StringBuilder();
+        for (int i = 1; i <= 5; i++) {
+            dots.append(i <= level ? '\u25CF' : '\u25CB');
+        }
+        return getString(R.string.signal_format, dots,
+                getResources().getStringArray(R.array.signal_levels)[level],
+                Satellite.averageUsedSnr(fix.satellitesInView));
     }
 
     private static String metres(double value) {
