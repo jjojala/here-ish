@@ -17,13 +17,13 @@ import com.github.jjojala.hereish.nmea.Freshness;
 import com.github.jjojala.hereish.nmea.FixAlerts;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
+import com.github.jjojala.hereish.nmea.StatusText;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
 import com.github.jjojala.hereish.nmea.TcpTransport;
 import com.github.jjojala.hereish.nmea.SimulatedTransport;
 import com.github.jjojala.hereish.ntrip.NtripClient;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 
-import java.util.Locale;
 
 public class ForegroundService extends Service {
     public interface FixListener {
@@ -99,7 +99,9 @@ public class ForegroundService extends Service {
             if (fixFreshness.isStale() && !staleShown) {
                 staleShown = true;
                 mockPublisher.setAvailable(false);
-                builder.setContentText(getString(R.string.notification_no_fix));
+                builder.setSmallIcon(R.drawable.ic_fix_lost)
+                        .setContentText(getString(R.string.notification_no_fix))
+                        .setStyle(null);
                 manager.notify(NOTIFICATION_ID, builder.build());
             }
             mainHandler.postDelayed(this, STALE_CHECK_MS);
@@ -123,7 +125,8 @@ public class ForegroundService extends Service {
         PendingIntent openApp = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        builder.setSmallIcon(android.R.drawable.ic_menu_mylocation)
+        builder.setSmallIcon(R.drawable.ic_fix_lost)
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(R.string.notification_text))
                 .setContentIntent(openApp)
@@ -191,8 +194,12 @@ public class ForegroundService extends Service {
         fixFreshness.touch();
         staleShown = false;
         mockPublisher.publish(fix);
-        builder.setContentText(String.format(Locale.ROOT, "%.5f, %.5f",
-                fix.latitude, fix.longitude));
+        int[] icons = {R.drawable.ic_fix_lost, R.drawable.ic_fix_gnss,
+                R.drawable.ic_fix_float, R.drawable.ic_fix_fixed};
+        builder.setSmallIcon(icons[StatusText.iconLevel(fix.quality)])
+                .setContentText(StatusText.summary(fix))
+                .setStyle(new Notification.BigTextStyle()
+                        .bigText(StatusText.details(fix, ntripStatus)));
         manager.notify(NOTIFICATION_ID, builder.build());
         if (fixListener != null) {
             fixListener.onFix(fix);
