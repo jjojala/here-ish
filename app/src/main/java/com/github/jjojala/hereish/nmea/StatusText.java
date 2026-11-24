@@ -1,0 +1,48 @@
+package com.github.jjojala.hereish.nmea;
+
+import java.util.Locale;
+
+/** Compact fix descriptions for the status notification. */
+public final class StatusText {
+    private StatusText() { }
+
+    /** E.g. "RTK fixed · ±0.014 m · 24 sats". */
+    public static String summary(GnssFix fix) {
+        StringBuilder sb = new StringBuilder(fix.qualityName());
+        if (!Double.isNaN(fix.hAccMeters)) {
+            sb.append(String.format(Locale.ROOT, " · ±%.3f m", fix.hAccMeters));
+        } else if (!Double.isNaN(fix.hdop)) {
+            sb.append(String.format(Locale.ROOT, " · HDOP %.1f", fix.hdop));
+        }
+        sb.append(" · ").append(fix.satellites).append(" sats");
+        return sb.toString();
+    }
+
+    /** Multi-line detail; ntrip may be null when NTRIP is off. */
+    public static String details(GnssFix fix, String ntrip) {
+        StringBuilder sb = new StringBuilder(summary(fix));
+        sb.append('\n').append(String.format(Locale.ROOT, "hAcc %s, vAcc %s, HDOP %s",
+                metres(fix.hAccMeters), metres(fix.vAccMeters), metres(fix.hdop)));
+        if (!fix.satellitesInView.isEmpty()) {
+            int level = Satellite.signalLevel(fix.satellitesInView);
+            sb.append('\n').append(Satellite.summary(fix.satellitesInView))
+                    .append(" · signal ").append(level).append("/5");
+        }
+        sb.append('\n').append(ntrip == null ? "NTRIP off" : ntrip);
+        return sb.toString();
+    }
+
+    /** 0 lost/none, 1 GNSS/other, 2 DGNSS/float, 3 RTK fixed. */
+    public static int iconLevel(int quality) {
+        switch (quality) {
+            case 4: return 3;
+            case 5:
+            case 2: return 2;
+            default: return 1;
+        }
+    }
+
+    private static String metres(double v) {
+        return Double.isNaN(v) ? "-" : String.format(Locale.ROOT, "%.3f", v);
+    }
+}

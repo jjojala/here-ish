@@ -60,6 +60,14 @@ plays on the alarm stream, repeating every 10 s until a fix returns. Recovery is
 silent. Switch it off with the checkbox on the main screen (applies when the service
 is next started).
 
+## Status notification
+
+While another app (e.g. OpenOrienteering Mapper) fills the screen, swipe down to see
+the notification: fix type, accuracy and satellite count on the first line; expand it
+for hAcc/vAcc, HDOP, satellites per constellation, signal level and NTRIP state with
+the RTCM byte count. The status-bar icon shows the fix type (solid = RTK fixed,
+ring = RTK float/DGNSS, dot = GNSS, warning = no fix). It is hidden on the lock screen.
+
 ## NTRIP
 
 Enter the caster, mountpoint and credentials under **NTRIP settings** and enable
