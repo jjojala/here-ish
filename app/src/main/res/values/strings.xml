@@ -16,6 +16,9 @@
         <item>good</item>
         <item>excellent</item>
     </string-array>
+    <string name="notification_no_fix">No fix from the receiver</string>
+    <string name="fix_age_stale">⚠ No fresh fix for %1$d s – showing the last known position</string>
+    <string name="fix_age_never">⚠ No fix yet</string>
     <string name="fix_format">%1$s\nLat %2$.8f, Lon %3$.8f\nSatellites %4$d, %5$s\nHDOP %6$s, hAcc %7$s, vAcc %8$s</string>
     <string name="mock_active">Publishing mock locations</string>
     <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>

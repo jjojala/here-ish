@@ -25,6 +25,15 @@ In u-center, enable `NMEA-GGA`, `RMC`, `GST`, `GSA`, `GSV` and `PUBX,00` output 
 port you connect to (1 Hz is plenty for walking). Values older than 3 s relative
 to the fix are ignored.
 
+## Reliability
+
+- **Silent link:** if the receiver connection stays open but sends nothing for 10 s,
+  it is closed and reopened with backoff (status "Disconnected: No data ...").
+- **Stale fix:** if no valid fix arrives for 5 s (receiver lost its fix, link down),
+  the main screen warns with the age of the last fix, the notification says
+  "No fix from the receiver", and the mock GPS provider is disabled so other apps
+  don't keep trusting the last position. It is enabled again on the next fix.
+
 ## NTRIP
 
 Enter the caster, mountpoint and credentials under **NTRIP settings** and enable

@@ -20,6 +20,7 @@ final class MockLocationPublisher {
 
     private final LocationManager manager;
     private boolean active;
+    private boolean available = true;
 
     MockLocationPublisher(Context context) {
         manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
@@ -42,6 +43,7 @@ final class MockLocationPublisher {
             manager.addTestProvider(PROVIDER, false, false, false, false,
                     true, true, true, Criteria.POWER_LOW, Criteria.ACCURACY_FINE);
             manager.setTestProviderEnabled(PROVIDER, true);
+            available = true;
             active = true;
         } catch (SecurityException | IllegalArgumentException e) {
             active = false;
@@ -53,10 +55,27 @@ final class MockLocationPublisher {
         return active;
     }
 
+    /**
+     * Marks the provider (un)available. While the fix is stale it is disabled, so
+     * apps don't keep trusting the last published position.
+     */
+    void setAvailable(boolean available) {
+        if (!active || available == this.available) {
+            return;
+        }
+        try {
+            manager.setTestProviderEnabled(PROVIDER, available);
+            this.available = available;
+        } catch (SecurityException | IllegalArgumentException e) {
+            active = false;
+        }
+    }
+
     void publish(GnssFix fix) {
         if (!active) {
             return;
         }
+        setAvailable(true);
         Location location = new Location(PROVIDER);
         location.setLatitude(fix.latitude);
         location.setLongitude(fix.longitude);

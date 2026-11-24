@@ -72,6 +72,22 @@ public class StreamNmeaSourceTest {
     }
 
     @Test
+    public void reconnectsWhenTheLinkStaysOpenButSilent() throws Exception {
+        AtomicInteger opens = new AtomicInteger();
+        List<String> statuses = new CopyOnWriteArrayList<>();
+        CountDownLatch reopened = new CountDownLatch(2);
+        source = new StreamNmeaSource(() -> {
+            opens.incrementAndGet();
+            reopened.countDown();
+            return new FakeTransport(new BlockingInput(), new ByteArrayOutputStream());
+        }, statuses::add, 10, 100);
+        source.start(sentence -> { });
+
+        assertTrue(reopened.await(5, TimeUnit.SECONDS));
+        assertTrue(statuses.toString(), statuses.contains("Disconnected: No data for 0.1 s"));
+    }
+
+    @Test
     public void simulatedTransportProducesParsableNmeaAndCountsRtcm() throws Exception {
         SimulatedTransport transport = new SimulatedTransport();
         try {

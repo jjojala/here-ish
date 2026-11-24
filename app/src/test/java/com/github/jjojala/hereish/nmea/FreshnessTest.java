@@ -1,0 +1,31 @@
+package com.github.jjojala.hereish.nmea;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class FreshnessTest {
+    private long now;
+
+    @Test
+    public void staleUntilTouchedThenAgesOut() {
+        Freshness f = new Freshness(() -> now, 5_000);
+        assertTrue(f.isStale());
+        assertEquals(-1, f.ageMs());
+
+        now = 1_000;
+        f.touch();
+        now = 6_000;
+        assertEquals(5_000, f.ageMs());
+        assertFalse(f.isStale());
+        now = 6_001;
+        assertTrue(f.isStale());
+
+        f.touch();
+        assertFalse(f.isStale());
+        f.reset();
+        assertTrue(f.isStale());
+    }
+}
