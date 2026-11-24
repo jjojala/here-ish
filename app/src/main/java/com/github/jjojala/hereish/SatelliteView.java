@@ -14,6 +14,7 @@ import java.util.List;
 /** Bar chart of signal strength per satellite; filled bars are used in the solution. */
 public class SatelliteView extends View {
     private static final int MAX_SNR = 55;
+    private static final float MIN_SLOT_DP = 24f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private List<Satellite> satellites = Collections.emptyList();
 
@@ -24,8 +25,21 @@ public class SatelliteView extends View {
     }
 
     public void setSatellites(List<Satellite> satellites) {
+        boolean resized = satellites.size() != this.satellites.size();
         this.satellites = satellites;
+        if (resized) {
+            requestLayout();
+        }
         invalidate();
+    }
+
+    // Wide enough for every satellite; inside a HorizontalScrollView the excess scrolls.
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        int needed = (int) (satellites.size() * MIN_SLOT_DP
+                * getResources().getDisplayMetrics().density);
+        setMeasuredDimension(Math.max(needed, getDefaultSize(0, widthSpec)),
+                getDefaultSize(0, heightSpec));
     }
 
     @Override
