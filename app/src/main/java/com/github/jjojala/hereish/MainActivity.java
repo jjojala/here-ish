@@ -23,6 +23,8 @@ public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
     private TextView fixView;
+    private TextView batteryView;
+    private View batteryButton;
     private TextView fixAgeView;
     private TextView satelliteSummaryView;
     private TextView mockView;
@@ -56,6 +58,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         fixView = findViewById(R.id.fix);
+        batteryView = findViewById(R.id.battery_status);
+        batteryButton = findViewById(R.id.battery_button);
         fixAgeView = findViewById(R.id.fix_age);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
         mockView = findViewById(R.id.mock_status);
@@ -69,6 +73,7 @@ public class MainActivity extends Activity {
         // No BIND_AUTO_CREATE: only observe a service that is already running.
         bindService(new Intent(this, ForegroundService.class), connection, 0);
         handler.post(ticker);
+        updateBatteryStatus();
     }
 
     @Override
@@ -118,6 +123,23 @@ public class MainActivity extends Activity {
             startService(intent);
         }
         bindService(intent, connection, 0);
+    }
+
+    public void allowBackgroundRunning(View view) {
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                android.net.Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException e) {
+            // some vendor builds lack the direct dialog; the list screen always exists
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        }
+    }
+
+    private void updateBatteryStatus() {
+        boolean exempt = KeepAlive.isBatteryExempt(this);
+        batteryView.setText(exempt ? R.string.battery_exempt : R.string.battery_not_exempt);
+        batteryButton.setVisibility(exempt ? View.GONE : View.VISIBLE);
     }
 
     public void openGnssSettings(View view) {

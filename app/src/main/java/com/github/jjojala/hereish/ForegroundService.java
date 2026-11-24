@@ -83,6 +83,7 @@ public class ForegroundService extends Service {
     private NotificationManager manager;
     private FixListener fixListener;
     private GnssFix latestFix;
+    private KeepAlive keepAlive;
     private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private boolean staleShown;
     private final Runnable staleCheck = new Runnable() {
@@ -121,6 +122,9 @@ public class ForegroundService extends Service {
                 .setContentIntent(openApp)
                 .setOngoing(true);
         startForeground(NOTIFICATION_ID, builder.build());
+
+        keepAlive = new KeepAlive(this);
+        keepAlive.acquire();
 
         mockPublisher = new MockLocationPublisher(this);
         mockPublisher.start();
@@ -181,7 +185,8 @@ public class ForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_NOT_STICKY;
+        // Sticky: if the system kills the process, it restarts the service (null intent).
+        return START_STICKY;
     }
 
     @Override
@@ -196,6 +201,7 @@ public class ForegroundService extends Service {
             ntrip.stop();
         }
         mockPublisher.stop();
+        keepAlive.release();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;
         super.onDestroy();

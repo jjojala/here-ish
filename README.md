@@ -34,6 +34,24 @@ to the fix are ignored.
   "No fix from the receiver", and the mock GPS provider is disabled so other apps
   don't keep trusting the last position. It is enabled again on the next fix.
 
+## Keeping it running
+
+While the service runs it holds a partial wake lock and a Wi-Fi lock, and it is
+restarted by the system if the process is killed. Android and device makers still
+stop background apps to save battery, and **only the user can allow this**; the main
+screen shows the state and a button for the system dialog.
+
+1. Tap **Allow background running** and accept (any Android 6+ device).
+2. Settings > Apps > here-ish > Battery: choose **Unrestricted** if offered.
+3. **Samsung (One UI):** Settings > Battery (Device care) > Background usage limits:
+   turn off *Put unused apps to sleep* and add here-ish to *Never sleeping apps*.
+4. Other makers (Xiaomi, Huawei, OnePlus, ...) have similar "autostart" or "app
+   launch" lists; see https://dontkillmyapp.com for the steps per device.
+5. Keep the app in the foreground notification; do not swipe it away from recents
+   on devices that kill the task when you do.
+
+If the system stops the app anyway, the stale-fix warning shows the age of the last fix.
+
 ## NTRIP
 
 Enter the caster, mountpoint and credentials under **NTRIP settings** and enable
