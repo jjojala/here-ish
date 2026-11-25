@@ -33,6 +33,7 @@
     <string name="mock_active">Publishing mock locations</string>
     <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>
     <string name="location_permission_needed">Location permission is required to run the service.</string>
+    <string name="bluetooth_permission_needed">Bluetooth permission is required to connect to the receiver.</string>
     <string name="developer_options">Open Developer options</string>
     <string name="ntrip_enabled">Use NTRIP corrections</string>
     <string name="ntrip_host">Caster host</string>

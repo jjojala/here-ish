@@ -36,7 +36,6 @@ final class BluetoothSppTransport implements GnssTransport {
         BluetoothDevice device;
         try {
             device = adapter.getRemoteDevice(address);
-            adapter.cancelDiscovery();
         } catch (IllegalArgumentException | SecurityException e) {
             throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
