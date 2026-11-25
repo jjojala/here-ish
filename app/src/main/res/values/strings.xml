@@ -50,6 +50,9 @@
     <string name="ntrip_mountpoints_no_position">Distances unavailable until a GNSS position is available</string>
     <string name="ntrip_user">User</string>
     <string name="ntrip_password">Password</string>
+    <string name="ntrip_fallback">Reliable fallback caster</string>
+    <string name="ntrip_fallback_send_gga">Send position to fallback caster</string>
+    <string name="ntrip_fallback_mountpoint">Fallback mountpoint</string>
     <string name="ntrip_status_format">NTRIP: %1$s:%2$d/%3$s — %4$s, %5$d bytes</string>
     <string name="ntrip_off">NTRIP: off</string>
     <string name="source_simulated">Simulated receiver</string>
