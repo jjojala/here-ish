@@ -19,6 +19,8 @@ import android.widget.TextView;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.Satellite;
 
+import java.util.ArrayList;
+
 public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
@@ -90,35 +92,46 @@ public class MainActivity extends Activity {
     }
 
     public void startService(View view) {
-        // A foreground service of type "location" requires the permission at start.
+        ArrayList<String> missing = new ArrayList<>();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
-            String[] permissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.POST_NOTIFICATIONS}
-                    : new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
-            requestPermissions(permissions, PERMISSION_REQUEST);
+            missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (GnssSettings.BLUETOOTH.equals(new GnssSettings(this).source())
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (!missing.isEmpty()) {
+            requestPermissions(missing.toArray(new String[0]), PERMISSION_REQUEST);
             return;
         }
         launchService();
         updateButtons();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    PERMISSION_REQUEST);
-        }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED && binder == null) {
+        boolean locationGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean bluetoothGranted = !GnssSettings.BLUETOOTH.equals(new GnssSettings(this).source())
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+        if (locationGranted && bluetoothGranted && binder == null) {
             launchService();
-        } else if (binder == null) {
+        } else if (!locationGranted && binder == null) {
             mockView.setText(R.string.location_permission_needed);
+        } else if (!bluetoothGranted && binder == null) {
+            receiverView.setText(R.string.bluetooth_permission_needed);
         }
     }
 

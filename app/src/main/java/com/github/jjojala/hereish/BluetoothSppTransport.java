@@ -30,7 +30,6 @@ final class BluetoothSppTransport implements GnssTransport {
             BluetoothDevice device = adapter.getRemoteDevice(address);
             socket = secure ? device.createRfcommSocketToServiceRecord(SPP)
                     : device.createInsecureRfcommSocketToServiceRecord(SPP);
-            adapter.cancelDiscovery();
             socket.connect();
         } catch (IllegalArgumentException | SecurityException e) {
             throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
