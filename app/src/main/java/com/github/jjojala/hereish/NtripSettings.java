@@ -60,4 +60,22 @@ final class NtripSettings {
         }
         return prefs.getString("sourcetable", "");
     }
+
+    void saveReferencePosition(double latitude, double longitude) {
+        prefs.edit()
+                .putFloat("reference_latitude", (float) latitude)
+                .putFloat("reference_longitude", (float) longitude)
+                .putLong("reference_time", System.currentTimeMillis())
+                .apply();
+    }
+
+    double[] loadReferencePosition() {
+        if (!prefs.contains("reference_latitude")
+                || !prefs.contains("reference_longitude")) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        return new double[]{
+                prefs.getFloat("reference_latitude", Float.NaN),
+                prefs.getFloat("reference_longitude", Float.NaN)};
+    }
 }

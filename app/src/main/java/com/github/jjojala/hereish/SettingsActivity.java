@@ -188,7 +188,10 @@ public class SettingsActivity extends Activity {
             mountpoints.clear();
             mountpoints.addAll(SourcetableParser.parse(cached));
             showMountpoints(mountpoints);
-            ntripMountpointStatus.setText(R.string.ntrip_mountpoints_cached);
+            double[] position = lastKnownPosition();
+            ntripMountpointStatus.setText(getString(R.string.ntrip_mountpoints_cached)
+                    + (Double.isNaN(position[0]) ? ""
+                    : " · distance from last GNSS fix"));
         }
     }
 
@@ -208,7 +211,12 @@ public class SettingsActivity extends Activity {
                     mountpoints.clear();
                     mountpoints.addAll(SourcetableParser.parse(sourcetable));
                     showMountpoints(mountpoints);
-                    ntripMountpointStatus.setText(R.string.ntrip_mountpoints_refreshed);
+                    double[] position = lastKnownPosition();
+                    ntripMountpointStatus.setText(getString(
+                            R.string.ntrip_mountpoints_refreshed)
+                            + (Double.isNaN(position[0])
+                            ? " · " + getString(R.string.ntrip_mountpoints_no_position)
+                            : " · distance from last GNSS fix"));
                     ntripMountpoints.setEnabled(true);
                 });
             } catch (Exception e) {
@@ -235,6 +243,10 @@ public class SettingsActivity extends Activity {
 
     @SuppressLint("MissingPermission")
     private double[] lastKnownPosition() {
+        double[] reference = new NtripSettings(this).loadReferencePosition();
+        if (!Double.isNaN(reference[0]) && !Double.isNaN(reference[1])) {
+            return reference;
+        }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
