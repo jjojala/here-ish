@@ -6,7 +6,7 @@
     <string name="channel_name">Foreground service</string>
     <string name="notification_text">Foreground service is running</string>
     <string name="no_fix">No fix</string>
-    <string name="satellites_format">Satellites used/in view: %1$s</string>
+    <string name="satellites_format">Satellites used / in view: %1$s</string>
     <string name="signal_format">Signal %1$s %2$s (avg %3$.0f dB-Hz)</string>
     <string-array name="signal_levels">
         <item>none</item>
@@ -29,7 +29,7 @@
     <string name="section_system">System</string>
     <string name="settings_save">Save</string>
     <string name="settings">Settings</string>
-    <string name="fix_format">%1$s\nLat %2$.8f, Lon %3$.8f\nSatellites %4$d, %5$s\nHDOP %6$s, hAcc %7$s, vAcc %8$s</string>
+    <string name="fix_format">%1$s\nLat %2$.8f, Lon %3$.8f\nSatellites in fix %4$d, %5$s\nHDOP %6$s, hAcc %7$s, vAcc %8$s</string>
     <string name="mock_active">Publishing mock locations</string>
     <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>
     <string name="location_permission_needed">Location permission is required to run the service.</string>
