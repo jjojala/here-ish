@@ -9,6 +9,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -27,6 +29,7 @@ import android.widget.TextView;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.Mountpoint;
+import com.github.jjojala.hereish.ntrip.MountpointSelector;
 import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
 import com.github.jjojala.hereish.ntrip.SourcetableParser;
 
@@ -230,11 +233,48 @@ public class SettingsActivity extends Activity {
         return (config.tls ? "tls://" : "ntrip://") + config.host + ":" + config.port;
     }
 
+    @SuppressLint("MissingPermission")
+    private double[] lastKnownPosition() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        LocationManager locationManager =
+                (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (locationManager == null) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        Location best = null;
+        for (String provider : new String[]{
+                LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            try {
+                Location location = locationManager.getLastKnownLocation(provider);
+                if (location != null
+                        && (best == null || location.getTime() > best.getTime())) {
+                    best = location;
+                }
+            } catch (SecurityException ignored) {
+            }
+        }
+        return best == null
+                ? new double[]{Double.NaN, Double.NaN}
+                : new double[]{best.getLatitude(), best.getLongitude()};
+    }
+
     private void showMountpoints(List<Mountpoint> mountpointList) {
+        double[] position = lastKnownPosition();
+        mountpointList = MountpointSelector.sortByDistance(
+                mountpointList, position[0], position[1]);
         List<String> names = new ArrayList<>();
         for (Mountpoint mountpoint : mountpointList) {
+            double distance = MountpointSelector.distanceKm(
+                    position[0], position[1], mountpoint.latitude, mountpoint.longitude);
+            String suffix = mountpoint.network ? " — network" : "";
             names.add(mountpoint.name + " — " + mountpoint.format
-                    + (mountpoint.network ? " — network" : ""));
+                    + (Double.isNaN(distance) ? suffix
+                    : String.format(java.util.Locale.ROOT, " — %.0f km%s", distance, suffix)));
         }
         ntripMountpoints.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, names));
