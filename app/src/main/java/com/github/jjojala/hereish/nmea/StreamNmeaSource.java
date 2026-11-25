@@ -103,6 +103,15 @@ public final class StreamNmeaSource implements NmeaSource {
         }
     }
 
+    /**
+     * The NMEA sentence at the end of a line, or null. Receivers also emit binary (UBX)
+     * data, which can end up glued to the front of the next sentence.
+     */
+    static String sentenceIn(String line) {
+        int start = line.lastIndexOf('$');
+        return start < 0 ? null : line.substring(start).trim();
+    }
+
     /** Forwards correction data to the receiver; dropped while disconnected. */
     public void writeRtcm(byte[] data, int length) {
         OutputStream o = out;
@@ -142,9 +151,9 @@ public final class StreamNmeaSource implements NmeaSource {
                 String line;
                 while (running && (line = reader.readLine()) != null) {
                     data.touch();
-                    line = line.trim();
-                    if (line.startsWith("$")) {
-                        listener.onSentence(line);
+                    String sentence = sentenceIn(line);
+                    if (sentence != null) {
+                        listener.onSentence(sentence);
                     }
                 }
                 problem = "Connection closed";
