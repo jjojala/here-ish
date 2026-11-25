@@ -64,6 +64,21 @@ final class NtripSettings {
         return prefs.getBoolean("fallback_send_gga", true);
     }
 
+    long poorFixTimeoutMs() {
+        return prefs.getLong("poor_fix_timeout_ms", 60_000);
+    }
+
+    long recoveryStableMs() {
+        return prefs.getLong("recovery_stable_ms", 120_000);
+    }
+
+    void saveFailover(long poorFixTimeoutMs, long recoveryStableMs) {
+        prefs.edit()
+                .putLong("poor_fix_timeout_ms", poorFixTimeoutMs)
+                .putLong("recovery_stable_ms", recoveryStableMs)
+                .apply();
+    }
+
     void saveFallback(boolean enabled, boolean sendPosition, NtripConfig c) {
         prefs.edit()
                 .putBoolean("fallback_enabled", enabled)

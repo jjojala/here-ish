@@ -53,6 +53,8 @@
     <string name="ntrip_fallback">Reliable fallback caster</string>
     <string name="ntrip_fallback_send_gga">Send position to fallback caster</string>
     <string name="ntrip_fallback_mountpoint">Fallback mountpoint</string>
+    <string name="ntrip_poor_fix_timeout">Poor/no-fix timeout (seconds)</string>
+    <string name="ntrip_recovery_stable">Primary recovery period (seconds)</string>
     <string name="ntrip_status_format">NTRIP: %1$s:%2$d/%3$s — %4$s, %5$d bytes</string>
     <string name="ntrip_off">NTRIP: off</string>
     <string name="source_simulated">Simulated receiver</string>
