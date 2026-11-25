@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
+import android.os.ParcelUuid;
 
 import com.github.jjojala.hereish.nmea.GnssTransport;
 
@@ -15,26 +16,110 @@ import java.util.UUID;
 /** Classic Bluetooth serial (SPP/RFCOMM) link to a paired GNSS receiver. */
 final class BluetoothSppTransport implements GnssTransport {
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    private static final String SPP_UUID_PREFIX = "00001101";
+    private static final long SDP_TIMEOUT_MS = 10_000;
+    private static final long SDP_POLL_MS = 500;
 
     private final BluetoothSocket socket;
 
-    /** Requires BLUETOOTH_CONNECT (API 31+), checked by the caller; failures surface as IOException. */
+    /**
+     * Requires BLUETOOTH_CONNECT (API 31+), checked by the caller; failures surface as IOException.
+     * If the device does not accept the well-known SPP UUID, falls back to the SPP UUID
+     * the device advertises via SDP.
+     */
     @SuppressLint("MissingPermission")
     static BluetoothSppTransport open(String address, boolean secure) throws IOException {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null || !adapter.isEnabled()) {
             throw new IOException("Bluetooth is off");
         }
-        BluetoothSocket socket;
+        BluetoothDevice device;
         try {
-            BluetoothDevice device = adapter.getRemoteDevice(address);
-            socket = secure ? device.createRfcommSocketToServiceRecord(SPP)
-                    : device.createInsecureRfcommSocketToServiceRecord(SPP);
-            socket.connect();
+            device = adapter.getRemoteDevice(address);
         } catch (IllegalArgumentException | SecurityException e) {
             throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
-        return new BluetoothSppTransport(socket);
+        try {
+            return new BluetoothSppTransport(connect(device, SPP, secure));
+        } catch (IOException wellKnownFailure) {
+            UUID advertised = findAdvertisedSppUuid(device);
+            if (advertised == null || advertised.equals(SPP)) {
+                throw wellKnownFailure;
+            }
+            try {
+                return new BluetoothSppTransport(connect(device, advertised, secure));
+            } catch (IOException fallbackFailure) {
+                fallbackFailure.addSuppressed(wellKnownFailure);
+                throw fallbackFailure;
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private static BluetoothSocket connect(BluetoothDevice device, UUID uuid, boolean secure)
+            throws IOException {
+        BluetoothSocket socket;
+        try {
+            socket = secure ? device.createRfcommSocketToServiceRecord(uuid)
+                    : device.createInsecureRfcommSocketToServiceRecord(uuid);
+        } catch (SecurityException e) {
+            throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
+        }
+        try {
+            socket.connect();
+        } catch (IOException | SecurityException e) {
+            closeQuietly(socket);
+            throw new IOException("Bluetooth connect failed: " + e.getMessage(), e);
+        }
+        return socket;
+    }
+
+    /** Returns the device's SPP-prefixed service UUID, fetching fresh SDP records if none are cached. */
+    @SuppressLint("MissingPermission")
+    private static UUID findAdvertisedSppUuid(BluetoothDevice device) {
+        UUID found = sppUuidOf(device.getUuids());
+        if (found != null) {
+            return found;
+        }
+        try {
+            if (!device.fetchUuidsWithSdp()) {
+                return null;
+            }
+            long deadline = System.currentTimeMillis() + SDP_TIMEOUT_MS;
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(SDP_POLL_MS);
+                found = sppUuidOf(device.getUuids());
+                if (found != null) {
+                    return found;
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (SecurityException ignored) {
+            // no BLUETOOTH_CONNECT; the well-known UUID error is reported instead
+        }
+        return null;
+    }
+
+    private static UUID sppUuidOf(ParcelUuid[] uuids) {
+        if (uuids == null) {
+            return null;
+        }
+        for (ParcelUuid parcelUuid : uuids) {
+            UUID uuid = parcelUuid.getUuid();
+            if (uuid.toString().startsWith(SPP_UUID_PREFIX)) {
+                return uuid;
+            }
+        }
+        return null;
+    }
+
+    private static void closeQuietly(BluetoothSocket socket) {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // already failed
+        }
     }
 
     private BluetoothSppTransport(BluetoothSocket socket) {
