@@ -99,7 +99,7 @@ public class NtripClientTest {
                     "HTTP/1.1 200 OK\r\nContent-Type: gnss/sourcetable\r\nConnection: close\r\n\r\n",
                     table, new ByteArrayOutputStream())).start();
             startClient(server.getLocalPort(), "OFFLINE");
-            assertState(NtripClient.State.WAITING);
+            assertState(NtripClient.State.FAILED);
             assertEquals(0, received.size());
         }
     }
