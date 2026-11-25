@@ -23,4 +23,9 @@ public final class NtripConfig {
         return host != null && !host.isEmpty() && port > 0
                 && mountpoint != null && !mountpoint.isEmpty();
     }
+
+    /** Human-readable caster and mountpoint selection. */
+    public String endpointLabel() {
+        return host + ":" + port + "/" + mountpoint;
+    }
 }

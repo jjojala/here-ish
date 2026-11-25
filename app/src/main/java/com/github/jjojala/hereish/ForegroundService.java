@@ -163,6 +163,9 @@ public class ForegroundService extends Service {
                     },
                     (state, bytes, detail) -> ntripStatus = getString(
                             R.string.ntrip_status_format,
+                            ntripConfig.host,
+                            ntripConfig.port,
+                            ntripConfig.mountpoint,
                             detail == null ? state.name() : state.name() + " (" + detail + ")",
                             bytes));
             ntrip.start();
