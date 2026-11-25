@@ -207,9 +207,9 @@ public class MainActivity extends Activity {
 
     private void toggleService() {
         if (ForegroundService.isRunning()) {
-            stopService(null);
+            stopService((View) null);
         } else {
-            startService(null);
+            startService((View) null);
         }
     }
 
