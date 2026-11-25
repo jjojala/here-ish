@@ -96,4 +96,18 @@ public class MountpointSelectorTest {
         // Helsinki to Tampere is roughly 160 km.
         assertEquals(160, MountpointSelector.distanceKm(60.17, 24.94, 61.50, 23.76), 10);
     }
+
+    @Test
+    public void sortByDistanceKeepsNearestFirstAndUnknownLast() {
+        List<Mountpoint> list = SourcetableParser.parse(TABLE
+                + "\r\nSTR;UNKNOWN;x;RTCM 3.2;1004(1);2;GPS;N;FIN;;;0;0;x;none;N;N;9600;");
+        List<Mountpoint> sorted = MountpointSelector.sortByDistance(
+                list, 60.17, 24.94);
+        double firstDistance = MountpointSelector.distanceKm(
+                60.17, 24.94, sorted.get(0).latitude, sorted.get(0).longitude);
+        double secondDistance = MountpointSelector.distanceKm(
+                60.17, 24.94, sorted.get(1).latitude, sorted.get(1).longitude);
+        assertTrue(Double.isNaN(firstDistance) || firstDistance <= secondDistance);
+        assertEquals("UNKNOWN", sorted.get(sorted.size() - 1).name);
+    }
 }

@@ -204,6 +204,9 @@ public class ForegroundService extends Service {
 
     private void onFix(GnssFix fix) {
         latestFix = fix;
+        if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {
+            new NtripSettings(this).saveReferencePosition(fix.latitude, fix.longitude);
+        }
         alert(alerts.onFix(fix.quality, SystemClock.elapsedRealtime()));
         fixFreshness.touch();
         staleShown = false;

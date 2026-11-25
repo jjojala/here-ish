@@ -40,6 +40,23 @@ public final class MountpointSelector {
     private MountpointSelector() {
     }
 
+    /** Returns a copy ordered by distance from the rover; unknown distances are last. */
+    public static List<Mountpoint> sortByDistance(List<Mountpoint> mountpoints,
+                                                  double latitude, double longitude) {
+        List<Mountpoint> sorted = new ArrayList<>(mountpoints);
+        if (Double.isNaN(latitude) || Double.isNaN(longitude)) {
+            return sorted;
+        }
+        Collections.sort(sorted, (a, b) -> {
+            double da = distanceKm(latitude, longitude, a.latitude, a.longitude);
+            double db = distanceKm(latitude, longitude, b.latitude, b.longitude);
+            if (Double.isNaN(da)) return Double.isNaN(db) ? 0 : 1;
+            if (Double.isNaN(db)) return -1;
+            return Double.compare(da, db);
+        });
+        return sorted;
+    }
+
     /**
      * @param sourcetables parsed sourcetables, in caster preference order; use an
      *                     empty list for a caster that couldn't be reached
@@ -80,7 +97,7 @@ public final class MountpointSelector {
     }
 
     /** Great-circle distance in kilometres. NaN if any coordinate is NaN. */
-    static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
+    public static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
         double dLat = Math.toRadians(lat2 - lat1);
         double dLon = Math.toRadians(lon2 - lon1);
         double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)

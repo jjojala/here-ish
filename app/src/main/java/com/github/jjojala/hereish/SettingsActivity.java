@@ -9,6 +9,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -27,6 +29,7 @@ import android.widget.TextView;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.Mountpoint;
+import com.github.jjojala.hereish.ntrip.MountpointSelector;
 import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
 import com.github.jjojala.hereish.ntrip.SourcetableParser;
 
@@ -185,7 +188,10 @@ public class SettingsActivity extends Activity {
             mountpoints.clear();
             mountpoints.addAll(SourcetableParser.parse(cached));
             showMountpoints(mountpoints);
-            ntripMountpointStatus.setText(R.string.ntrip_mountpoints_cached);
+            double[] position = lastKnownPosition();
+            ntripMountpointStatus.setText(getString(R.string.ntrip_mountpoints_cached)
+                    + (Double.isNaN(position[0]) ? ""
+                    : " · distance from last GNSS fix"));
         }
     }
 
@@ -205,7 +211,12 @@ public class SettingsActivity extends Activity {
                     mountpoints.clear();
                     mountpoints.addAll(SourcetableParser.parse(sourcetable));
                     showMountpoints(mountpoints);
-                    ntripMountpointStatus.setText(R.string.ntrip_mountpoints_refreshed);
+                    double[] position = lastKnownPosition();
+                    ntripMountpointStatus.setText(getString(
+                            R.string.ntrip_mountpoints_refreshed)
+                            + (Double.isNaN(position[0])
+                            ? " · " + getString(R.string.ntrip_mountpoints_no_position)
+                            : " · distance from last GNSS fix"));
                     ntripMountpoints.setEnabled(true);
                 });
             } catch (Exception e) {
@@ -230,19 +241,60 @@ public class SettingsActivity extends Activity {
         return (config.tls ? "tls://" : "ntrip://") + config.host + ":" + config.port;
     }
 
+    @SuppressLint("MissingPermission")
+    private double[] lastKnownPosition() {
+        double[] reference = new NtripSettings(this).loadReferencePosition();
+        if (!Double.isNaN(reference[0]) && !Double.isNaN(reference[1])) {
+            return reference;
+        }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        LocationManager locationManager =
+                (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (locationManager == null) {
+            return new double[]{Double.NaN, Double.NaN};
+        }
+        Location best = null;
+        for (String provider : new String[]{
+                LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            try {
+                Location location = locationManager.getLastKnownLocation(provider);
+                if (location != null
+                        && (best == null || location.getTime() > best.getTime())) {
+                    best = location;
+                }
+            } catch (SecurityException ignored) {
+            }
+        }
+        return best == null
+                ? new double[]{Double.NaN, Double.NaN}
+                : new double[]{best.getLatitude(), best.getLongitude()};
+    }
+
     private void showMountpoints(List<Mountpoint> mountpointList) {
+        double[] position = lastKnownPosition();
+        List<Mountpoint> sortedMountpoints = MountpointSelector.sortByDistance(
+                mountpointList, position[0], position[1]);
         List<String> names = new ArrayList<>();
-        for (Mountpoint mountpoint : mountpointList) {
+        for (Mountpoint mountpoint : sortedMountpoints) {
+            double distance = MountpointSelector.distanceKm(
+                    position[0], position[1], mountpoint.latitude, mountpoint.longitude);
+            String suffix = mountpoint.network ? " — network" : "";
             names.add(mountpoint.name + " — " + mountpoint.format
-                    + (mountpoint.network ? " — network" : ""));
+                    + (Double.isNaN(distance) ? suffix
+                    : String.format(java.util.Locale.ROOT, " — %.0f km%s", distance, suffix)));
         }
         ntripMountpoints.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, names));
         ntripMountpoints.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (position >= 0 && position < mountpointList.size()) {
-                    ntripMountpoint.setText(mountpointList.get(position).name);
+                if (position >= 0 && position < sortedMountpoints.size()) {
+                    ntripMountpoint.setText(sortedMountpoints.get(position).name);
                 }
             }
 
@@ -251,8 +303,8 @@ public class SettingsActivity extends Activity {
             }
         });
         String selected = ntripMountpoint.getText().toString();
-        for (int i = 0; i < mountpointList.size(); i++) {
-            if (mountpointList.get(i).name.equals(selected)) {
+        for (int i = 0; i < sortedMountpoints.size(); i++) {
+            if (sortedMountpoints.get(i).name.equals(selected)) {
                 ntripMountpoints.setSelection(i);
                 break;
             }

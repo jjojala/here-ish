@@ -47,6 +47,7 @@
     <string name="ntrip_mountpoints_cached">Using cached mountpoints</string>
     <string name="ntrip_mountpoints_refreshed">Mountpoints refreshed</string>
     <string name="ntrip_mountpoints_failed">Could not load mountpoints</string>
+    <string name="ntrip_mountpoints_no_position">Distances unavailable until a GNSS position is available</string>
     <string name="ntrip_user">User</string>
     <string name="ntrip_password">Password</string>
     <string name="ntrip_status_format">NTRIP: %1$s, %2$d bytes</string>
