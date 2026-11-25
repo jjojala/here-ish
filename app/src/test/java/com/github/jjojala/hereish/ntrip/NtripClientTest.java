@@ -40,6 +40,13 @@ public class NtripClientTest {
     }
 
     @Test
+    public void configReportsCasterAndMountpointEndpoint() {
+        NtripConfig config =
+                new NtripConfig("rtk2go.com", 2101, "AJanasz", "user", "pass", false);
+        assertEquals("rtk2go.com:2101/AJanasz", config.endpointLabel());
+    }
+
+    @Test
     public void rev2CasterStreamsRtcmToSink() throws Exception {
         byte[] rtcm = {(byte) 0xD3, 0x00, 0x13, 1, 2, 3, 4, 5};
         try (ServerSocket server = new ServerSocket(0)) {
