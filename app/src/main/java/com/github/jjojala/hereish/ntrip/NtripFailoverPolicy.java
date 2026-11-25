@@ -68,6 +68,12 @@ public final class NtripFailoverPolicy {
         return Action.NONE;
     }
 
+    public void useFallback() {
+        source = Source.FALLBACK;
+        poorSinceMs = 0;
+        recoverySinceMs = 0;
+    }
+
     public void reset() {
         source = Source.PRIMARY;
         poorSinceMs = 0;
