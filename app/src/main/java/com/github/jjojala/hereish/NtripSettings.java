@@ -45,4 +45,19 @@ final class NtripSettings {
                 .putBoolean("tls", c.tls)
                 .apply();
     }
+
+    void saveSourcetable(String casterKey, String sourcetable) {
+        prefs.edit()
+                .putString("sourcetable_key", casterKey)
+                .putString("sourcetable", sourcetable)
+                .putLong("sourcetable_time", System.currentTimeMillis())
+                .apply();
+    }
+
+    String loadSourcetable(String casterKey) {
+        if (!casterKey.equals(prefs.getString("sourcetable_key", ""))) {
+            return "";
+        }
+        return prefs.getString("sourcetable", "");
+    }
 }

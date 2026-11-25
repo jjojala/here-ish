@@ -112,6 +112,23 @@
             android:hint="@string/ntrip_mountpoint"
             android:inputType="text" />
 
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="refreshMountpoints"
+            android:text="@string/ntrip_refresh_mountpoints" />
+
+        <Spinner
+            android:id="@+id/ntrip_mountpoints"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/ntrip_mountpoint_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp" />
+
         <EditText
             android:id="@+id/ntrip_user"
             android:layout_width="match_parent"

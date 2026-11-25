@@ -17,13 +17,18 @@ import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.Spinner;
+import android.widget.TextView;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
+import com.github.jjojala.hereish.ntrip.Mountpoint;
+import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
+import com.github.jjojala.hereish.ntrip.SourcetableParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,8 +50,11 @@ public class SettingsActivity extends Activity {
     private EditText ntripHost;
     private EditText ntripPort;
     private EditText ntripMountpoint;
+    private Spinner ntripMountpoints;
+    private TextView ntripMountpointStatus;
     private EditText ntripUser;
     private EditText ntripPassword;
+    private final List<Mountpoint> mountpoints = new ArrayList<>();
 
     private CheckBox audio;
 
@@ -77,6 +85,8 @@ public class SettingsActivity extends Activity {
         ntripHost = findViewById(R.id.ntrip_host);
         ntripPort = findViewById(R.id.ntrip_port);
         ntripMountpoint = findViewById(R.id.ntrip_mountpoint);
+        ntripMountpoints = findViewById(R.id.ntrip_mountpoints);
+        ntripMountpointStatus = findViewById(R.id.ntrip_mountpoint_status);
         ntripUser = findViewById(R.id.ntrip_user);
         ntripPassword = findViewById(R.id.ntrip_password);
         audio = findViewById(R.id.audio_alerts);
@@ -100,6 +110,8 @@ public class SettingsActivity extends Activity {
         ntripMountpoint.setText(c.mountpoint);
         ntripUser.setText(c.user);
         ntripPassword.setText(c.password);
+
+        loadCachedMountpoints();
 
         audio.setChecked(new AlertSettings(this).isAudioEnabled());
 
@@ -163,6 +175,87 @@ public class SettingsActivity extends Activity {
         int index = addresses.indexOf(selected);
         if (index >= 0) {
             devices.setSelection(index);
+        }
+    }
+
+    private void loadCachedMountpoints() {
+        NtripConfig config = currentNtripConfig();
+        String cached = new NtripSettings(this).loadSourcetable(casterKey(config));
+        if (!cached.isEmpty()) {
+            mountpoints.clear();
+            mountpoints.addAll(SourcetableParser.parse(cached));
+            showMountpoints(mountpoints);
+            ntripMountpointStatus.setText(R.string.ntrip_mountpoints_cached);
+        }
+    }
+
+    public void refreshMountpoints(View view) {
+        NtripConfig config = currentNtripConfig();
+        if (config.host.isEmpty() || config.port <= 0) {
+            ntripMountpointStatus.setText(R.string.ntrip_mountpoints_failed);
+            return;
+        }
+        ntripMountpointStatus.setText("Loading mountpoints...");
+        ntripMountpoints.setEnabled(false);
+        new Thread(() -> {
+            try {
+                String sourcetable = SourcetableFetcher.fetch(config);
+                runOnUiThread(() -> {
+                    new NtripSettings(this).saveSourcetable(casterKey(config), sourcetable);
+                    mountpoints.clear();
+                    mountpoints.addAll(SourcetableParser.parse(sourcetable));
+                    showMountpoints(mountpoints);
+                    ntripMountpointStatus.setText(R.string.ntrip_mountpoints_refreshed);
+                    ntripMountpoints.setEnabled(true);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    ntripMountpointStatus.setText(getString(
+                            R.string.ntrip_mountpoints_failed) + ": " + e.getMessage());
+                    ntripMountpoints.setEnabled(true);
+                });
+            }
+        }, "ntrip-sourcetable").start();
+    }
+
+    private NtripConfig currentNtripConfig() {
+        return new NtripConfig(
+                ntripHost.getText().toString().trim(), port(ntripPort, 2101),
+                ntripMountpoint.getText().toString().trim().replaceFirst("^/", ""),
+                ntripUser.getText().toString().trim(), ntripPassword.getText().toString(),
+                ntripTls.isChecked());
+    }
+
+    private static String casterKey(NtripConfig config) {
+        return (config.tls ? "tls://" : "ntrip://") + config.host + ":" + config.port;
+    }
+
+    private void showMountpoints(List<Mountpoint> mountpointList) {
+        List<String> names = new ArrayList<>();
+        for (Mountpoint mountpoint : mountpointList) {
+            names.add(mountpoint.name + " — " + mountpoint.format
+                    + (mountpoint.network ? " — network" : ""));
+        }
+        ntripMountpoints.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, names));
+        ntripMountpoints.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position >= 0 && position < mountpointList.size()) {
+                    ntripMountpoint.setText(mountpointList.get(position).name);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+        String selected = ntripMountpoint.getText().toString();
+        for (int i = 0; i < mountpointList.size(); i++) {
+            if (mountpointList.get(i).name.equals(selected)) {
+                ntripMountpoints.setSelection(i);
+                break;
+            }
         }
     }
 
