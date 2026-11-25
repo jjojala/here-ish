@@ -265,10 +265,10 @@ public class SettingsActivity extends Activity {
 
     private void showMountpoints(List<Mountpoint> mountpointList) {
         double[] position = lastKnownPosition();
-        mountpointList = MountpointSelector.sortByDistance(
+        List<Mountpoint> sortedMountpoints = MountpointSelector.sortByDistance(
                 mountpointList, position[0], position[1]);
         List<String> names = new ArrayList<>();
-        for (Mountpoint mountpoint : mountpointList) {
+        for (Mountpoint mountpoint : sortedMountpoints) {
             double distance = MountpointSelector.distanceKm(
                     position[0], position[1], mountpoint.latitude, mountpoint.longitude);
             String suffix = mountpoint.network ? " — network" : "";
@@ -281,8 +281,8 @@ public class SettingsActivity extends Activity {
         ntripMountpoints.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (position >= 0 && position < mountpointList.size()) {
-                    ntripMountpoint.setText(mountpointList.get(position).name);
+                if (position >= 0 && position < sortedMountpoints.size()) {
+                    ntripMountpoint.setText(sortedMountpoints.get(position).name);
                 }
             }
 
@@ -291,8 +291,8 @@ public class SettingsActivity extends Activity {
             }
         });
         String selected = ntripMountpoint.getText().toString();
-        for (int i = 0; i < mountpointList.size(); i++) {
-            if (mountpointList.get(i).name.equals(selected)) {
+        for (int i = 0; i < sortedMountpoints.size(); i++) {
+            if (sortedMountpoints.get(i).name.equals(selected)) {
                 ntripMountpoints.setSelection(i);
                 break;
             }
