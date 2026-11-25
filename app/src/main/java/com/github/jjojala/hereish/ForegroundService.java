@@ -230,8 +230,7 @@ public class ForegroundService extends Service {
                                 && !mountpointHealthSuccessRecorded) {
                             mountpointHealthSuccessRecorded = true;
                             recordMountpointHealth(selected, true);
-                        } else if ((state == NtripClient.State.FAILED
-                                || state == NtripClient.State.WAITING)
+                        } else if (state == NtripClient.State.FAILED
                                 && !mountpointHealthFailureRecorded) {
                             mountpointHealthFailureRecorded = true;
                             recordMountpointHealth(selected, false);

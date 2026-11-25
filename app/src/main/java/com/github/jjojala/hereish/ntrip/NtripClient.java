@@ -139,7 +139,7 @@ public final class NtripClient {
             }
             // A caster answers with its sourcetable when the mountpoint is offline or unknown.
             if (sourcetable) {
-                throw new IOException("Mountpoint " + config.mountpoint
+                throw new FatalException("Mountpoint " + config.mountpoint
                         + " is not available (caster sent its sourcetable)");
             }
             notifyStatus(State.CONNECTED, null);
