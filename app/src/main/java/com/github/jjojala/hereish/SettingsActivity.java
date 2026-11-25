@@ -12,6 +12,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.app.ActionBar;
+import android.app.AlertDialog;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
@@ -50,6 +54,16 @@ public class SettingsActivity extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
+        ActionBar actionBar = getActionBar();
+        if (actionBar != null) {
+            actionBar.setTitle(R.string.settings);
+            actionBar.setIcon(R.drawable.ic_launcher);
+            actionBar.setDisplayHomeAsUpEnabled(true);
+            actionBar.setDisplayShowHomeEnabled(true);
+        }
         simulated = findViewById(R.id.source_simulated);
         tcp = findViewById(R.id.source_tcp);
         bluetooth = findViewById(R.id.source_bluetooth);
@@ -99,6 +113,30 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.settings_actions, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == android.R.id.home) {
+            finish();
+            return true;
+        }
+        if (id == R.id.action_save) {
+            saveSettings();
+            return true;
+        }
+        if (id == R.id.action_info) {
+            showInfo();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -129,6 +167,10 @@ public class SettingsActivity extends Activity {
     }
 
     public void save(View view) {
+        saveSettings();
+    }
+
+    private void saveSettings() {
         String source = tcp.isChecked() ? GnssSettings.TCP
                 : bluetooth.isChecked() ? GnssSettings.BLUETOOTH : GnssSettings.SIMULATED;
         int selected = devices.getSelectedItemPosition();
@@ -153,6 +195,15 @@ public class SettingsActivity extends Activity {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private void showInfo() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.app_name)
+                .setIcon(R.drawable.ic_launcher)
+                .setMessage(R.string.description)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     public void allowBackgroundRunning(View view) {

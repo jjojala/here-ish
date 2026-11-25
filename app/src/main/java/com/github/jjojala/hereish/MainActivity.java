@@ -13,6 +13,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.IBinder;
+import android.app.ActionBar;
+import android.app.AlertDialog;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
 
@@ -25,9 +29,6 @@ public class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 1;
 
     private TextView fixView;
-    private View startButton;
-    private View stopButton;
-    private View settingsButton;
     private TextView batteryView;
     private TextView fixAgeView;
     private TextView satelliteSummaryView;
@@ -63,10 +64,17 @@ public class MainActivity extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
+        ActionBar actionBar = getActionBar();
+        if (actionBar != null) {
+            actionBar.setTitle(R.string.app_name);
+            actionBar.setIcon(R.drawable.ic_launcher);
+            actionBar.setDisplayShowHomeEnabled(true);
+            actionBar.setDisplayUseLogoEnabled(true);
+        }
         fixView = findViewById(R.id.fix);
-        startButton = findViewById(R.id.start_button);
-        stopButton = findViewById(R.id.stop_button);
-        settingsButton = findViewById(R.id.settings_button);
         batteryView = findViewById(R.id.battery_status);
         fixAgeView = findViewById(R.id.fix_age);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
@@ -89,6 +97,42 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(ticker);
         unbind();
         super.onStop();
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.main_actions, menu);
+        updateButtons();
+        return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        boolean running = ForegroundService.isRunning();
+        MenuItem toggle = menu.findItem(R.id.action_toggle);
+        toggle.setTitle(running ? R.string.stop_service : R.string.start_service);
+        toggle.setIcon(running ? android.R.drawable.ic_media_pause
+                : android.R.drawable.ic_media_play);
+        menu.findItem(R.id.action_settings).setEnabled(!running);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_toggle) {
+            toggleService();
+            return true;
+        }
+        if (id == R.id.action_settings) {
+            openSettings(null);
+            return true;
+        }
+        if (id == R.id.action_info) {
+            showInfo();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     public void startService(View view) {
@@ -158,10 +202,24 @@ public class MainActivity extends Activity {
 
     // Settings are read when the service starts, so they are locked while it runs.
     private void updateButtons() {
-        boolean running = ForegroundService.isRunning();
-        startButton.setEnabled(!running);
-        stopButton.setEnabled(running);
-        settingsButton.setEnabled(!running);
+        invalidateOptionsMenu();
+    }
+
+    private void toggleService() {
+        if (ForegroundService.isRunning()) {
+            stopService(null);
+        } else {
+            startService(null);
+        }
+    }
+
+    private void showInfo() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.app_name)
+                .setIcon(R.drawable.ic_launcher)
+                .setMessage(R.string.description)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void updateBatteryStatus() {
