@@ -50,4 +50,12 @@ public class NtripFailoverPolicyTest {
                 policy.observeFix(0, 120_000));
         assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
     }
+
+    @Test
+    public void explicitFallbackActivationMarksSource() {
+        NtripFailoverPolicy policy =
+                new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        policy.useFallback();
+        assertEquals(NtripFailoverPolicy.Source.FALLBACK, policy.source());
+    }
 }
