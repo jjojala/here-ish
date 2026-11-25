@@ -13,8 +13,8 @@ public class StatusTextTest {
 
     @Test
     public void summaryPrefersReceiverAccuracyOverHdop() {
-        assertEquals("RTK fixed · ±0.014 m · 24 sats", StatusText.summary(fix(4, 0.014, 0.6)));
-        assertEquals("GNSS · HDOP 1.2 · 24 sats", StatusText.summary(fix(1, Double.NaN, 1.2)));
+        assertEquals("RTK fixed · ±0.014 m · 24 satellites in fix", StatusText.summary(fix(4, 0.014, 0.6)));
+        assertEquals("GNSS · HDOP 1.2 · 24 satellites in fix", StatusText.summary(fix(1, Double.NaN, 1.2)));
     }
 
     @Test
