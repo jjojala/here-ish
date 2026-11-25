@@ -69,6 +69,8 @@ public class SettingsActivity extends Activity {
     private Spinner ntripFallbackMountpoints;
     private TextView ntripFallbackMountpointStatus;
     private final List<Mountpoint> fallbackMountpoints = new ArrayList<>();
+    private EditText ntripPoorFixTimeout;
+    private EditText ntripRecoveryStable;
 
     private CheckBox audio;
 
@@ -113,6 +115,8 @@ public class SettingsActivity extends Activity {
         ntripFallbackPassword = findViewById(R.id.ntrip_fallback_password);
         ntripFallbackMountpoints = findViewById(R.id.ntrip_fallback_mountpoints);
         ntripFallbackMountpointStatus = findViewById(R.id.ntrip_fallback_mountpoint_status);
+        ntripPoorFixTimeout = findViewById(R.id.ntrip_poor_fix_timeout);
+        ntripRecoveryStable = findViewById(R.id.ntrip_recovery_stable);
         audio = findViewById(R.id.audio_alerts);
 
         GnssSettings settings = new GnssSettings(this);
@@ -146,6 +150,10 @@ public class SettingsActivity extends Activity {
         ntripFallbackUser.setText(fallback.user);
         ntripFallbackPassword.setText(fallback.password);
         loadCachedFallbackMountpoints();
+        ntripPoorFixTimeout.setText(String.valueOf(
+                ntripSettings.poorFixTimeoutMs() / 1000));
+        ntripRecoveryStable.setText(String.valueOf(
+                ntripSettings.recoveryStableMs() / 1000));
 
         audio.setChecked(new AlertSettings(this).isAudioEnabled());
 
@@ -453,6 +461,10 @@ public class SettingsActivity extends Activity {
         new NtripSettings(this).saveFallback(
                 ntripFallbackEnabled.isChecked(), ntripFallbackSendGga.isChecked(),
                 currentFallbackConfig());
+        NtripSettings ntripSettings = new NtripSettings(this);
+        ntripSettings.saveFailover(
+                seconds(ntripPoorFixTimeout, 60) * 1000,
+                seconds(ntripRecoveryStable, 120) * 1000);
 
         new AlertSettings(this).setAudioEnabled(audio.isChecked());
         finish();
@@ -464,6 +476,11 @@ public class SettingsActivity extends Activity {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private static int seconds(EditText field, int fallback) {
+        int value = port(field, fallback);
+        return Math.max(5, value);
     }
 
     private void showInfo() {

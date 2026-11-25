@@ -220,6 +220,20 @@
             android:layout_height="wrap_content"
             android:paddingTop="4dp" />
 
+        <EditText
+            android:id="@+id/ntrip_poor_fix_timeout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_poor_fix_timeout"
+            android:inputType="number" />
+
+        <EditText
+            android:id="@+id/ntrip_recovery_stable"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_recovery_stable"
+            android:inputType="number" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

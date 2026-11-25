@@ -23,6 +23,7 @@ import com.github.jjojala.hereish.nmea.TcpTransport;
 import com.github.jjojala.hereish.nmea.SimulatedTransport;
 import com.github.jjojala.hereish.ntrip.NtripClient;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
+import com.github.jjojala.hereish.ntrip.NtripFailoverPolicy;
 
 
 public class ForegroundService extends Service {
@@ -87,6 +88,9 @@ public class ForegroundService extends Service {
     private volatile long sentenceCount;
     private MockLocationPublisher mockPublisher;
     private NtripClient ntrip;
+    private NtripConfig activeNtripConfig;
+    private boolean activeSendPosition;
+    private NtripFailoverPolicy ntripFailoverPolicy;
     private volatile boolean sendPosition = true;
     private volatile String ntripStatus;
     private Notification.Builder builder;
@@ -104,6 +108,7 @@ public class ForegroundService extends Service {
         public void run() {
             if (fixFreshness.isStale()) {
                 alert(alerts.onStale(SystemClock.elapsedRealtime()));
+                applyNtripFix(0);
             }
             if (fixFreshness.isStale() && !staleShown) {
                 staleShown = true;
@@ -153,22 +158,17 @@ public class ForegroundService extends Service {
 
         NtripSettings settings = new NtripSettings(this);
         NtripConfig ntripConfig = settings.load();
+        NtripConfig fallbackConfig = settings.loadFallback();
+        boolean fallbackAvailable = settings.isFallbackEnabled()
+                && fallbackConfig.isComplete();
+        ntripFailoverPolicy = new NtripFailoverPolicy(
+                fallbackAvailable,
+                settings.poorFixTimeoutMs(),
+                settings.recoveryStableMs(),
+                2);
         sendPosition = settings.sendsPosition();
         if (settings.isEnabled() && ntripConfig.isComplete()) {
-            ntrip = new NtripClient(ntripConfig, (data, length) -> {
-                        StreamNmeaSource receiver = source;
-                        if (receiver != null) {
-                            receiver.writeRtcm(data, length);
-                        }
-                    },
-                    (state, bytes, detail) -> ntripStatus = getString(
-                            R.string.ntrip_status_format,
-                            ntripConfig.host,
-                            ntripConfig.port,
-                            ntripConfig.mountpoint,
-                            detail == null ? state.name() : state.name() + " (" + detail + ")",
-                            bytes));
-            ntrip.start();
+            startNtrip(ntripConfig, sendPosition);
         }
 
         source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
@@ -184,6 +184,62 @@ public class ForegroundService extends Service {
             }
         });
         mainHandler.postDelayed(staleCheck, STALE_CHECK_MS);
+    }
+
+    private void startNtrip(NtripConfig config, boolean shouldSendPosition) {
+        if (ntrip != null) {
+            ntrip.stop();
+        }
+        activeNtripConfig = config;
+        activeSendPosition = shouldSendPosition;
+        sendPosition = shouldSendPosition;
+        ntripStatus = getString(R.string.ntrip_status_format,
+                config.host, config.port, config.mountpoint,
+                NtripClient.State.CONNECTING.name(), 0);
+        NtripConfig selected = config;
+        ntrip = new NtripClient(selected, (data, length) -> {
+                    StreamNmeaSource receiver = source;
+                    if (receiver != null) {
+                        receiver.writeRtcm(data, length);
+                    }
+                },
+                (state, bytes, detail) -> {
+                    if (activeNtripConfig == selected) {
+                        ntripStatus = getString(R.string.ntrip_status_format,
+                                selected.host, selected.port, selected.mountpoint,
+                                detail == null ? state.name() : state.name() + " (" + detail + ")",
+                                bytes);
+                        if (state == NtripClient.State.FAILED) {
+                            mainHandler.post(() -> applyNtripAction(
+                                    ntripFailoverPolicy.connectionFailed(
+                                            SystemClock.elapsedRealtime())));
+                        }
+                    }
+                });
+        ntrip.start();
+    }
+
+    private void applyNtripFix(int quality) {
+        if (ntripFailoverPolicy == null) {
+            return;
+        }
+        applyNtripAction(ntripFailoverPolicy.observeFix(
+                quality, SystemClock.elapsedRealtime()));
+    }
+
+    private void applyNtripAction(NtripFailoverPolicy.Action action) {
+        NtripSettings settings = new NtripSettings(this);
+        if (action == NtripFailoverPolicy.Action.USE_FALLBACK) {
+            NtripConfig fallback = settings.loadFallback();
+            if (fallback.isComplete()) {
+                startNtrip(fallback, settings.fallbackSendsPosition());
+            }
+        } else if (action == NtripFailoverPolicy.Action.USE_PRIMARY) {
+            NtripConfig primary = settings.load();
+            if (primary.isComplete()) {
+                startNtrip(primary, settings.sendsPosition());
+            }
+        }
     }
 
     private StreamNmeaSource.TransportFactory receiverFactory() {
@@ -207,6 +263,7 @@ public class ForegroundService extends Service {
 
     private void onFix(GnssFix fix) {
         latestFix = fix;
+        applyNtripFix(fix.quality);
         if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {
             new NtripSettings(this).saveReferencePosition(fix.latitude, fix.longitude);
         }
