@@ -1,7 +1,6 @@
 package com.github.jjojala.hereish.ntrip;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -130,6 +129,6 @@ public class MountpointSelectorTest {
                 MountpointSelector.rank(
                         Collections.singletonList(list), 60.17, 24.94, options);
         assertEquals("NEAR", ranked.get(0).mountpoint.name);
-        assertFalse(ranked.get(ranked.size() - 1).mountpoint.name.equals("NEARGAL"));
+        assertEquals("NEARGAL", ranked.get(ranked.size() - 1).mountpoint.name);
     }
 }
