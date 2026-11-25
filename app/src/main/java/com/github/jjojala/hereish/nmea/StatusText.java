@@ -6,7 +6,7 @@ import java.util.Locale;
 public final class StatusText {
     private StatusText() { }
 
-    /** E.g. "RTK fixed · ±0.014 m · 24 sats". */
+    /** E.g. "RTK fixed · ±0.014 m · 24 satellites in fix". */
     public static String summary(GnssFix fix) {
         StringBuilder sb = new StringBuilder(fix.qualityName());
         if (!Double.isNaN(fix.hAccMeters)) {
@@ -14,7 +14,7 @@ public final class StatusText {
         } else if (!Double.isNaN(fix.hdop)) {
             sb.append(String.format(Locale.ROOT, " · HDOP %.1f", fix.hdop));
         }
-        sb.append(" · ").append(fix.satellites).append(" sats");
+        sb.append(" · ").append(fix.satellites).append(" satellites in fix");
         return sb.toString();
     }
 
