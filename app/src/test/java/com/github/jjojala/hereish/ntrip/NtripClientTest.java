@@ -47,6 +47,18 @@ public class NtripClientTest {
     }
 
     @Test
+    public void primaryAndFallbackConfigsRemainIndependent() {
+        NtripConfig primary =
+                new NtripConfig("rtk2go.com", 2101, "NEAR", "primary", "primary-pass", false);
+        NtripConfig fallback =
+                new NtripConfig("nls.example.fi", 2101, "NLS", "fallback", "fallback-pass", true);
+        assertEquals("rtk2go.com:2101/NEAR", primary.endpointLabel());
+        assertEquals("nls.example.fi:2101/NLS", fallback.endpointLabel());
+        assertEquals("primary", primary.user);
+        assertEquals("fallback", fallback.user);
+    }
+
+    @Test
     public void rev2CasterStreamsRtcmToSink() throws Exception {
         byte[] rtcm = {(byte) 0xD3, 0x00, 0x13, 1, 2, 3, 4, 5};
         try (ServerSocket server = new ServerSocket(0)) {

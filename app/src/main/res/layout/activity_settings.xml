@@ -147,6 +147,83 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
+            android:text="@string/ntrip_fallback"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+        <CheckBox
+            android:id="@+id/ntrip_fallback_enabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_fallback" />
+
+        <EditText
+            android:id="@+id/ntrip_fallback_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_host"
+            android:inputType="textUri" />
+
+        <EditText
+            android:id="@+id/ntrip_fallback_port"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_port"
+            android:inputType="number" />
+
+        <CheckBox
+            android:id="@+id/ntrip_fallback_tls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_tls" />
+
+        <EditText
+            android:id="@+id/ntrip_fallback_mountpoint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_fallback_mountpoint"
+            android:inputType="text" />
+
+        <CheckBox
+            android:id="@+id/ntrip_fallback_send_gga"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ntrip_fallback_send_gga" />
+
+        <EditText
+            android:id="@+id/ntrip_fallback_user"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_user"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/ntrip_fallback_password"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/ntrip_password"
+            android:inputType="textPassword" />
+
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="refreshFallbackMountpoints"
+            android:text="@string/ntrip_refresh_mountpoints" />
+
+        <Spinner
+            android:id="@+id/ntrip_fallback_mountpoints"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/ntrip_fallback_mountpoint_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
             android:text="@string/section_alerts"
             android:textAppearance="?android:attr/textAppearanceLarge" />
 

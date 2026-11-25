@@ -46,6 +46,37 @@ final class NtripSettings {
                 .apply();
     }
 
+    boolean isFallbackEnabled() {
+        return prefs.getBoolean("fallback_enabled", false);
+    }
+
+    NtripConfig loadFallback() {
+        return new NtripConfig(
+                prefs.getString("fallback_host", ""),
+                prefs.getInt("fallback_port", 2101),
+                prefs.getString("fallback_mountpoint", ""),
+                prefs.getString("fallback_user", ""),
+                prefs.getString("fallback_password", ""),
+                prefs.getBoolean("fallback_tls", false));
+    }
+
+    boolean fallbackSendsPosition() {
+        return prefs.getBoolean("fallback_send_gga", true);
+    }
+
+    void saveFallback(boolean enabled, boolean sendPosition, NtripConfig c) {
+        prefs.edit()
+                .putBoolean("fallback_enabled", enabled)
+                .putBoolean("fallback_send_gga", sendPosition)
+                .putString("fallback_host", c.host)
+                .putInt("fallback_port", c.port)
+                .putString("fallback_mountpoint", c.mountpoint)
+                .putString("fallback_user", c.user)
+                .putString("fallback_password", c.password)
+                .putBoolean("fallback_tls", c.tls)
+                .apply();
+    }
+
     void saveSourcetable(String casterKey, String sourcetable) {
         prefs.edit()
                 .putString("sourcetable_key", casterKey)
@@ -59,6 +90,21 @@ final class NtripSettings {
             return "";
         }
         return prefs.getString("sourcetable", "");
+    }
+
+    void saveFallbackSourcetable(String casterKey, String sourcetable) {
+        prefs.edit()
+                .putString("fallback_sourcetable_key", casterKey)
+                .putString("fallback_sourcetable", sourcetable)
+                .putLong("fallback_sourcetable_time", System.currentTimeMillis())
+                .apply();
+    }
+
+    String loadFallbackSourcetable(String casterKey) {
+        if (!casterKey.equals(prefs.getString("fallback_sourcetable_key", ""))) {
+            return "";
+        }
+        return prefs.getString("fallback_sourcetable", "");
     }
 
     void saveReferencePosition(double latitude, double longitude) {
