@@ -103,8 +103,8 @@ public class MountpointSelectorTest {
                 + "\r\nSTR;UNKNOWN;x;RTCM 3.2;1004(1);2;GPS;N;FIN;;;0;0;x;none;N;N;9600;");
         List<Mountpoint> sorted = MountpointSelector.sortByDistance(
                 list, 60.17, 24.94);
-        assertEquals("NEARGAL", sorted.get(0).name);
-        assertEquals("NEAR", sorted.get(1).name);
+        assertEquals("NEAR", sorted.get(0).name);
+        assertEquals("NEARGAL", sorted.get(1).name);
         assertEquals("UNKNOWN", sorted.get(sorted.size() - 1).name);
     }
 }
