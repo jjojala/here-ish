@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
+import com.github.jjojala.hereish.ntrip.MountpointHealth;
 
 /** NTRIP settings in the app's private preferences (not encrypted). */
 final class NtripSettings {
@@ -138,5 +139,29 @@ final class NtripSettings {
         return new double[]{
                 prefs.getFloat("reference_latitude", Float.NaN),
                 prefs.getFloat("reference_longitude", Float.NaN)};
+    }
+
+    void saveMountpointHealth(String casterKey, String mountpointName,
+                              MountpointHealth health) {
+        String key = "health|" + casterKey + "|" + mountpointName;
+        prefs.edit()
+                .putInt(key + "|success", health.successfulSessions())
+                .putInt(key + "|failures", health.failures())
+                .putLong(key + "|cooldown", health.cooldownUntilMs())
+                .putLong(key + "|last_success", health.lastSuccessMs())
+                .apply();
+    }
+
+    MountpointHealth loadMountpointHealth(String casterKey, String mountpointName) {
+        String key = "health|" + casterKey + "|" + mountpointName;
+        if (!prefs.contains(key + "|success")
+                && !prefs.contains(key + "|failures")) {
+            return new MountpointHealth();
+        }
+        return new MountpointHealth(
+                prefs.getInt(key + "|success", 0),
+                prefs.getInt(key + "|failures", 0),
+                prefs.getLong(key + "|cooldown", 0),
+                prefs.getLong(key + "|last_success", 0));
     }
 }

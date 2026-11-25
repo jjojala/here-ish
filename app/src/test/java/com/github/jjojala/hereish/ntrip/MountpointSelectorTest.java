@@ -110,4 +110,25 @@ public class MountpointSelectorTest {
         assertTrue(Double.isNaN(firstDistance) || firstDistance <= secondDistance);
         assertEquals("UNKNOWN", sorted.get(sorted.size() - 1).name);
     }
+
+    @Test
+    public void healthyMountpointRanksAheadAndCooledDownMountpointRanksLast() {
+        List<Mountpoint> list = SourcetableParser.parse(TABLE);
+        MountpointHealth healthy = new MountpointHealth();
+        healthy.recordSuccess(100_000);
+        MountpointHealth cooled = new MountpointHealth();
+        cooled.recordFailure(100_000, 30_000);
+        MountpointSelector.Options options = credentials();
+        options.nowMs = 110_000;
+        java.util.Map<String, MountpointHealth> health =
+                new java.util.HashMap<>();
+        health.put(MountpointHealth.key(0, "NEAR"), healthy);
+        health.put(MountpointHealth.key(0, "NEARGAL"), cooled);
+        options.health = health;
+        List<MountpointSelector.Candidate> ranked =
+                MountpointSelector.rank(
+                        Collections.singletonList(list), 60.17, 24.94, options);
+        assertEquals("NEAR", ranked.get(0).mountpoint.name);
+        assertEquals("NEARGAL", ranked.get(ranked.size() - 1).mountpoint.name);
+    }
 }

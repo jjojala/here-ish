@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Ranks the usable mountpoints of a list of casters. Casters keep their given
@@ -35,6 +36,9 @@ public final class MountpointSelector {
         public double networkScoreKm = 10;
         /** Score reduction per supported constellation. */
         public double constellationBonusKm = 2;
+        public Map<String, MountpointHealth> health =
+                Collections.<String, MountpointHealth>emptyMap();
+        public long nowMs = 0;
     }
 
     private MountpointSelector() {
@@ -88,6 +92,11 @@ public final class MountpointSelector {
                     score = options.networkScoreKm;
                 }
                 score -= options.constellationBonusKm * (constellations(m.navSystem) - 1);
+                MountpointHealth health =
+                        options.health.get(MountpointHealth.key(caster, m.name));
+                if (health != null) {
+                    score += health.rankingPenalty(options.nowMs);
+                }
                 forCaster.add(new Candidate(caster, m, score, distance));
             }
             Collections.sort(forCaster, (a, b) -> Double.compare(a.score, b.score));
