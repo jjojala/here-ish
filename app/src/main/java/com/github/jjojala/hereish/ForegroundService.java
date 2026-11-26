@@ -115,6 +115,7 @@ public class ForegroundService extends Service {
     private final FixAlerts alerts = new FixAlerts();
     private AlertPlayer alertPlayer;
     private boolean audioEnabled;
+    private volatile boolean acceptingFixes;
     private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private boolean staleShown;
     private final Runnable staleCheck = new Runnable() {
@@ -169,6 +170,7 @@ public class ForegroundService extends Service {
 
         mockPublisher = new MockLocationPublisher(this);
         mockPublisher.start();
+        mockPublisher.setAvailable(false);
 
         NtripSettings settings = new NtripSettings(this);
         NtripConfig ntripConfig = settings.load();
@@ -188,6 +190,7 @@ public class ForegroundService extends Service {
 
         source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
         sentenceCount = 0;
+        acceptingFixes = true;
         source.start(sentence -> {
             sentenceCount++;
             if (ntrip != null && sendPosition && sentence.contains("GGA,")) {
@@ -195,7 +198,12 @@ public class ForegroundService extends Service {
             }
             GnssFix fix = parser.feed(sentence);
             if (fix != null) {
-                mainHandler.post(() -> onFix(fix));
+                long receivedAt = SystemClock.elapsedRealtime();
+                mainHandler.post(() -> {
+                    if (acceptingFixes && SystemClock.elapsedRealtime() - receivedAt <= FIX_STALE_MS) {
+                        onFix(fix, receivedAt);
+                    }
+                });
             }
         });
         mainHandler.postDelayed(staleCheck, STALE_CHECK_MS);
@@ -345,12 +353,12 @@ public class ForegroundService extends Service {
         GnssSettings gnss = new GnssSettings(this);
         switch (gnss.source()) {
             case GnssSettings.TCP:
-                return () -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort());
+                return attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt);
             case GnssSettings.BLUETOOTH:
-                return () -> BluetoothSppTransport.open(
-                        gnss.bluetoothAddress(), gnss.bluetoothSecure());
+                return attempt -> BluetoothSppTransport.open(
+                        gnss.bluetoothAddress(), gnss.bluetoothSecure(), attempt);
             default:
-                return SimulatedTransport::new;
+                return attempt -> new SimulatedTransport();
         }
     }
 
@@ -360,14 +368,14 @@ public class ForegroundService extends Service {
         }
     }
 
-    private void onFix(GnssFix fix) {
+    private void onFix(GnssFix fix, long receivedAt) {
         latestFix = fix;
         applyNtripFix(fix.quality);
         if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {
             new NtripSettings(this).saveReferencePosition(fix.latitude, fix.longitude);
         }
         alert(alerts.onFix(fix.quality, SystemClock.elapsedRealtime()));
-        fixFreshness.touch();
+        fixFreshness.touchAt(receivedAt);
         staleShown = false;
         mockPublisher.publish(fix);
         int[] icons = {R.drawable.ic_fix_lost, R.drawable.ic_fix_gnss,
@@ -395,6 +403,7 @@ public class ForegroundService extends Service {
 
     @Override
     public void onDestroy() {
+        acceptingFixes = false;
         source.stop();
         if (ntrip != null) {
             ntrip.stop();

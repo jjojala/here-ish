@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket;
 import android.os.ParcelUuid;
 
 import com.github.jjojala.hereish.nmea.GnssTransport;
+import com.github.jjojala.hereish.nmea.StreamNmeaSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,10 +29,15 @@ final class BluetoothSppTransport implements GnssTransport {
      * the device advertises via SDP.
      */
     @SuppressLint("MissingPermission")
-    static BluetoothSppTransport open(String address, boolean secure) throws IOException {
+    static BluetoothSppTransport open(String address, boolean secure,
+                                      StreamNmeaSource.ConnectionAttempt attempt) throws IOException {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter == null || !adapter.isEnabled()) {
-            throw new IOException("Bluetooth is off");
+        try {
+            if (adapter == null || !adapter.isEnabled()) {
+                throw new IOException("Bluetooth is off");
+            }
+        } catch (SecurityException e) {
+            throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
         BluetoothDevice device;
         try {
@@ -40,14 +46,17 @@ final class BluetoothSppTransport implements GnssTransport {
             throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
         try {
-            return new BluetoothSppTransport(connect(device, SPP, secure));
+            return new BluetoothSppTransport(connect(device, SPP, secure, attempt));
         } catch (IOException wellKnownFailure) {
+            if (attempt.isCancelled() || Thread.currentThread().isInterrupted()) {
+                throw wellKnownFailure;
+            }
             UUID advertised = findAdvertisedSppUuid(device);
             if (advertised == null || advertised.equals(SPP)) {
                 throw wellKnownFailure;
             }
             try {
-                return new BluetoothSppTransport(connect(device, advertised, secure));
+                return new BluetoothSppTransport(connect(device, advertised, secure, attempt));
             } catch (IOException fallbackFailure) {
                 fallbackFailure.addSuppressed(wellKnownFailure);
                 throw fallbackFailure;
@@ -56,7 +65,8 @@ final class BluetoothSppTransport implements GnssTransport {
     }
 
     @SuppressLint("MissingPermission")
-    private static BluetoothSocket connect(BluetoothDevice device, UUID uuid, boolean secure)
+    private static BluetoothSocket connect(BluetoothDevice device, UUID uuid, boolean secure,
+                                           StreamNmeaSource.ConnectionAttempt attempt)
             throws IOException {
         BluetoothSocket socket;
         try {
@@ -66,6 +76,7 @@ final class BluetoothSppTransport implements GnssTransport {
             throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
         try {
+            attempt.register(socket);
             socket.connect();
         } catch (IOException | SecurityException e) {
             closeQuietly(socket);
@@ -77,11 +88,11 @@ final class BluetoothSppTransport implements GnssTransport {
     /** Returns the device's SPP-prefixed service UUID, fetching fresh SDP records if none are cached. */
     @SuppressLint("MissingPermission")
     private static UUID findAdvertisedSppUuid(BluetoothDevice device) {
-        UUID found = sppUuidOf(device.getUuids());
-        if (found != null) {
-            return found;
-        }
         try {
+            UUID found = sppUuidOf(device.getUuids());
+            if (found != null) {
+                return found;
+            }
             if (!device.fetchUuidsWithSdp()) {
                 return null;
             }
@@ -127,21 +138,13 @@ final class BluetoothSppTransport implements GnssTransport {
     }
 
     @Override
-    public InputStream input() {
-        try {
-            return socket.getInputStream();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+    public InputStream input() throws IOException {
+        return socket.getInputStream();
     }
 
     @Override
-    public OutputStream output() {
-        try {
-            return socket.getOutputStream();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+    public OutputStream output() throws IOException {
+        return socket.getOutputStream();
     }
 
     @Override

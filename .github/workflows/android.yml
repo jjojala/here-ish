@@ -54,7 +54,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          SNAPSHOT_VERSION="0.2.0-SNAPSHOT-${GITHUB_SHA::7}"
+          SNAPSHOT_VERSION="0.3.0-SNAPSHOT-${GITHUB_SHA::7}"
           echo "Snapshot version: $SNAPSHOT_VERSION"
           ./gradlew --no-daemon assembleRelease \
             -Papp.versionName="$SNAPSHOT_VERSION" \

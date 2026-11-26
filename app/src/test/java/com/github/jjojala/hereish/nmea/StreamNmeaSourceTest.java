@@ -2,6 +2,7 @@ package com.github.jjojala.hereish.nmea;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -12,6 +13,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -37,7 +40,7 @@ public class StreamNmeaSourceTest {
         List<String> got = new CopyOnWriteArrayList<>();
         CountDownLatch latch = new CountDownLatch(4);
 
-        source = new StreamNmeaSource(() -> {
+        source = new StreamNmeaSource(attempt -> {
             opens.incrementAndGet();
             return new FakeTransport(new ByteArrayInputStream(data), new ByteArrayOutputStream());
         }, status -> { }, 10);
@@ -57,7 +60,7 @@ public class StreamNmeaSourceTest {
         ByteArrayOutputStream rtcmOut = new ByteArrayOutputStream();
         CountDownLatch connected = new CountDownLatch(1);
         source = new StreamNmeaSource(
-                () -> new FakeTransport(new BlockingInput(), rtcmOut),
+                attempt -> new FakeTransport(new BlockingInput(), rtcmOut),
                 status -> {
                     if (status.equals("Connected")) {
                         connected.countDown();
@@ -76,7 +79,7 @@ public class StreamNmeaSourceTest {
         AtomicInteger opens = new AtomicInteger();
         List<String> statuses = new CopyOnWriteArrayList<>();
         CountDownLatch reopened = new CountDownLatch(2);
-        source = new StreamNmeaSource(() -> {
+        source = new StreamNmeaSource(attempt -> {
             opens.incrementAndGet();
             reopened.countDown();
             return new FakeTransport(new BlockingInput(), new ByteArrayOutputStream());
@@ -103,6 +106,140 @@ public class StreamNmeaSourceTest {
         } finally {
             transport.close();
         }
+    }
+
+    @Test
+    public void backoffDoublesAndIsBounded() {
+        long delay = 1_000;
+        for (long expected : new long[] {2_000, 4_000, 8_000, 15_000, 15_000}) {
+            delay = StreamNmeaSource.nextBackoff(delay);
+            assertEquals(expected, delay);
+        }
+    }
+
+    @Test
+    public void stopCancelsAnInProgressConnectionAndPreventsRetries() throws Exception {
+        CountDownLatch connecting = new CountDownLatch(1);
+        CountDownLatch closed = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        AtomicInteger opens = new AtomicInteger();
+        source = new StreamNmeaSource(attempt -> {
+            opens.incrementAndGet();
+            attempt.register(closed::countDown);
+            connecting.countDown();
+            try {
+                closed.await();
+            } catch (InterruptedException ignored) {
+                // Simulate a connect call that is only unblocked by closing its socket.
+                while (closed.getCount() != 0) {
+                    Thread.yield();
+                }
+            }
+            throw new IOException("closed");
+        }, status -> {
+            if (status.equals("Stopped")) stopped.countDown();
+        }, 10);
+        source.start(sentence -> { });
+        assertTrue(connecting.await(5, TimeUnit.SECONDS));
+        source.stop();
+        assertTrue(closed.await(1, TimeUnit.SECONDS));
+        assertTrue(stopped.await(1, TimeUnit.SECONDS));
+        assertEquals(1, opens.get());
+    }
+
+    @Test
+    public void stopInterruptsBackoff() throws Exception {
+        CountDownLatch disconnected = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        AtomicInteger opens = new AtomicInteger();
+        source = new StreamNmeaSource(attempt -> {
+            opens.incrementAndGet();
+            throw new IOException("offline");
+        }, status -> {
+            if (status.startsWith("Disconnected")) disconnected.countDown();
+            if (status.equals("Stopped")) stopped.countDown();
+        }, 5_000);
+        source.start(sentence -> { });
+        assertTrue(disconnected.await(5, TimeUnit.SECONDS));
+        source.stop();
+        assertTrue(stopped.await(1, TimeUnit.SECONDS));
+        assertEquals(1, opens.get());
+    }
+
+    @Test
+    public void cancelledAttemptClosesLateRegisteredSocket() throws Exception {
+        StreamNmeaSource.ConnectionAttempt attempt = new StreamNmeaSource.ConnectionAttempt();
+        attempt.cancel();
+        CountDownLatch closed = new CountDownLatch(1);
+        try {
+            attempt.register(closed::countDown);
+            throw new AssertionError("cancelled attempt accepted a socket");
+        } catch (IOException expected) {
+            assertTrue(closed.await(1, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    public void tcpReconnectsAfterPeerCloses() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            CountDownLatch received = new CountDownLatch(2);
+            Thread peer = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 2; i++) {
+                        try (Socket socket = server.accept()) {
+                            socket.getOutputStream().write("$test*00\n".getBytes("ISO-8859-1"));
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // Closing the server also ends a pending accept.
+                }
+            });
+            peer.start();
+            source = new StreamNmeaSource(
+                    attempt -> TcpTransport.open("127.0.0.1", server.getLocalPort(), attempt),
+                    status -> { }, 10);
+            source.start(sentence -> received.countDown());
+            assertTrue(received.await(5, TimeUnit.SECONDS));
+            peer.join(1_000);
+            assertFalse(peer.isAlive());
+        }
+    }
+
+    @Test
+    public void simulatedTransportRecoversAfterDisconnect() throws Exception {
+        CountDownLatch received = new CountDownLatch(2);
+        AtomicInteger opens = new AtomicInteger();
+        source = new StreamNmeaSource(attempt -> {
+            opens.incrementAndGet();
+            SimulatedTransport transport = new SimulatedTransport();
+            if (opens.get() == 1) {
+                transport.close();
+            }
+            return transport;
+        }, status -> { }, 10);
+        source.start(sentence -> {
+            if (opens.get() >= 2) received.countDown();
+        });
+        assertTrue(received.await(5, TimeUnit.SECONDS));
+        assertTrue(opens.get() >= 2);
+    }
+
+    @Test
+    public void restartRequestedDuringShutdownIsNotLost() throws Exception {
+        CountDownLatch connected = new CountDownLatch(1);
+        CountDownLatch restarted = new CountDownLatch(1);
+        AtomicInteger opens = new AtomicInteger();
+        source = new StreamNmeaSource(attempt -> {
+            if (opens.incrementAndGet() == 2) restarted.countDown();
+            return new FakeTransport(new BlockingInput(), new ByteArrayOutputStream());
+        }, status -> {
+            if (status.equals("Connected")) connected.countDown();
+            if (status.equals("Stopped") && opens.get() == 1) source.start(sentence -> { });
+        }, 10);
+        source.start(sentence -> { });
+        assertTrue(connected.await(5, TimeUnit.SECONDS));
+        source.stop();
+        assertTrue(restarted.await(5, TimeUnit.SECONDS));
     }
 
     private static final class FakeTransport implements GnssTransport {

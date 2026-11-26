@@ -49,7 +49,7 @@ final class MockLocationPublisher {
     }
 
     boolean isActive() {
-        return active;
+        return active && available;
     }
 
     /**

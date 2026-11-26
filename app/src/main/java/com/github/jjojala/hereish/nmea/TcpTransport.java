@@ -12,9 +12,11 @@ public final class TcpTransport implements GnssTransport {
 
     private final Socket socket = new Socket();
 
-    public static TcpTransport open(String host, int port) throws IOException {
+    public static TcpTransport open(String host, int port, StreamNmeaSource.ConnectionAttempt attempt)
+            throws IOException {
         TcpTransport transport = new TcpTransport();
         try {
+            attempt.register(transport.socket);
             transport.socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
         } catch (IOException e) {
             transport.close();
@@ -27,21 +29,13 @@ public final class TcpTransport implements GnssTransport {
     }
 
     @Override
-    public InputStream input() {
-        try {
-            return socket.getInputStream();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+    public InputStream input() throws IOException {
+        return socket.getInputStream();
     }
 
     @Override
-    public OutputStream output() {
-        try {
-            return socket.getOutputStream();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+    public OutputStream output() throws IOException {
+        return socket.getOutputStream();
     }
 
     @Override
