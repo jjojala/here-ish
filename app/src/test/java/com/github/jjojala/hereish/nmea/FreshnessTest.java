@@ -28,4 +28,13 @@ public class FreshnessTest {
         f.reset();
         assertTrue(f.isStale());
     }
+
+    @Test
+    public void delayedEventsKeepTheirOriginalReceiptTime() {
+        Freshness f = new Freshness(() -> now, 5_000);
+        now = 6_001;
+        f.touchAt(1_000);
+        assertEquals(5_001, f.ageMs());
+        assertTrue(f.isStale());
+    }
 }

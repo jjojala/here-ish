@@ -265,8 +265,6 @@ public class MainActivity extends Activity {
         satelliteSummaryView.setText(fix.satellitesInView.isEmpty() ? ""
                 : getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView))
                 + "\n" + signalText(fix));
-        mockView.setText(binder != null && binder.isMockActive()
-                ? R.string.mock_active : R.string.mock_inactive);
         updateStatusLines();
     }
 
@@ -274,6 +272,7 @@ public class MainActivity extends Activity {
         if (binder == null) {
             return;
         }
+        mockView.setText(binder.isMockActive() ? R.string.mock_active : R.string.mock_inactive);
         receiverView.setText(getString(R.string.receiver_status_format, binder.receiverStatus()));
         String ntrip = binder.ntripStatus();
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));

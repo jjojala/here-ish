@@ -16,7 +16,12 @@ public final class Freshness {
     }
 
     public void touch() {
-        lastMs = clockMs.getAsLong();
+        touchAt(clockMs.getAsLong());
+    }
+
+    /** Records an event at its actual monotonic receipt time. */
+    public void touchAt(long timeMs) {
+        lastMs = timeMs;
         seen = true;
     }
 
