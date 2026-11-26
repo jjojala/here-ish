@@ -38,6 +38,38 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      - name: Decode release keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > here-ish-release.jks
+          chmod 600 here-ish-release.jks
+
+      - name: Build signed snapshot APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          SNAPSHOT_VERSION="0.1.0-SNAPSHOT-${GITHUB_SHA::7}"
+          echo "Snapshot version: $SNAPSHOT_VERSION"
+          ./gradlew --no-daemon assembleRelease \
+            -Papp.versionName="$SNAPSHOT_VERSION" \
+            -Papp.versionCode="${{ github.run_number }}" \
+            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        with:
+          name: here-ish-signed-snapshot
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
   # Android 7.1 is the oldest target (Galaxy Tab Active2): run the real service there.
   smoke-api25:
     runs-on: ubuntu-latest
