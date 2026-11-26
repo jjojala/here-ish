@@ -5,6 +5,9 @@ plugins {
 android {
     namespace 'com.github.jjojala.hereish'
     compileSdk 35
+    buildFeatures {
+        buildConfig true
+    }
 
     defaultConfig {
         applicationId 'com.github.jjojala.hereish'
