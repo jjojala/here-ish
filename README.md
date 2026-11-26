@@ -94,6 +94,42 @@ available. Otherwise, horizontal accuracy is estimated as HDOP × 3 m, bounded t
 omitted when unavailable and on Android versions before API 26. These fallback
 values are estimates, not survey-grade uncertainty measurements.
 
+### NTRIP failover
+
+Primary and fallback casters use their own connection settings, credentials and
+GGA option. Connection and response timeouts are 30 seconds; an established
+stream can be silent for 90 seconds before reconnecting. Transient DNS, network
+and idle failures are reported separately and retried with a 1–30 second
+backoff. Authentication rejection and unavailable mountpoints are reported as
+fatal. A failed mountpoint advances to the next ranked primary after 30 seconds
+when one is available; three transient failures, a fatal failure with no next
+mountpoint, or a persistently poor fix can select the configured fallback.
+
+The default poor-fix timeout is 60 seconds. An acceptable fix means at least
+DGPS quality (GGA quality 2, 4 or 5), not a claim that the caster meets a
+particular accuracy specification. On fallback, an acceptable fix and incoming
+data must persist for the configured recovery period (default 120 seconds)
+before trying a primary again. A failed fallback can also trigger a timed
+primary trial. A trial is not considered recovered until primary data and an
+acceptable fix persist for the recovery period; a fallback-derived fix alone
+cannot establish primary health. Failed trials increase the minimum interval
+before the next trial from 2 minutes up to 15 minutes; sustained primary
+recovery resets it.
+
+Automatic alternative fixed-base selection uses the existing 40 km ranking
+limit when the rover position is known. The explicitly selected primary is not
+rejected by distance: sourcetable coordinates and network/VRS coverage are not
+reliable enough to infer a universal caster distance limit. Similarly, stream
+metadata does not establish a guaranteed fix accuracy, so prolonged poor GGA
+quality is used rather than comparing the fix to assumed mountpoint specs.
+
+The JVM tests exercise delayed responses and intermittent data, dropped
+connections, temporary DNS errors and silent streams using local casters.
+For field acceptance, repeat with real mobile connectivity or a network
+emulator configured for long RTT and packet loss, and record recovery times,
+caster credentials, device and receiver details. The local tests do not replace
+that network or real-device validation.
+
 ### Receiver recovery and fix loss
 
 The receiver retries after 1, 2, 4, 8, then at most 15 seconds. The delay

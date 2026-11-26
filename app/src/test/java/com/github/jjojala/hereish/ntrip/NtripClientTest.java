@@ -12,13 +12,17 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class NtripClientTest {
     private final BlockingQueue<NtripClient.State> states = new LinkedBlockingQueue<>();
+    private final BlockingQueue<String> details = new LinkedBlockingQueue<>();
     private final ByteArrayOutputStream received = new ByteArrayOutputStream();
     private NtripClient client;
 
@@ -112,6 +116,127 @@ public class NtripClientTest {
             startClient(server.getLocalPort(), "MOUNT");
             assertState(NtripClient.State.FAILED);
         }
+    }
+
+    @Test
+    public void missingMountpointIsFatal() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            new Thread(() -> serve(server, "HTTP/1.1 404 Not Found\r\n\r\n", new byte[0],
+                    new ByteArrayOutputStream())).start();
+            startClient(server.getLocalPort(), "MISSING");
+            assertState(NtripClient.State.FAILED);
+        }
+    }
+
+    @Test
+    public void slowResponseAndIntermittentBytesDoNotCauseEarlyIdle() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread caster = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    Thread.sleep(150);
+                    OutputStream out = s.getOutputStream();
+                    out.write("HTTP/1.1 200 OK\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                    out.flush();
+                    for (int i = 0; i < 3; i++) {
+                        Thread.sleep(100);
+                        out.write(i);
+                        out.flush();
+                    }
+                    Thread.sleep(100);
+                } catch (Exception ignored) {
+                    // test ends the connection
+                }
+            });
+            caster.start();
+            startTimedClient(server.getLocalPort(),
+                    (host, port) -> new InetSocketAddress(host, port));
+            waitForBytes(3);
+            assertTrue("slow stream was considered idle", !states.contains(NtripClient.State.WAITING));
+            caster.join(2000);
+        }
+    }
+
+    @Test
+    public void idleStreamIsRetriedAndCanReceiveDataAfterReconnect() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread caster = new Thread(() -> {
+                try (Socket first = server.accept()) {
+                    first.getOutputStream().write("ICY 200 OK\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                    first.getOutputStream().flush();
+                    Thread.sleep(400);
+                } catch (Exception ignored) {
+                    return;
+                }
+                serve(server, "ICY 200 OK\r\n", new byte[]{42}, new ByteArrayOutputStream());
+            });
+            caster.start();
+            startTimedClient(server.getLocalPort(),
+                    (host, port) -> new InetSocketAddress(host, port));
+            assertState(NtripClient.State.WAITING);
+            assertTrue(details.poll(1, TimeUnit.SECONDS).startsWith("Idle stream:"));
+            waitForBytes(1);
+            caster.join(2000);
+        }
+    }
+
+    @Test
+    public void temporaryDnsFailureRetriesAndDistinguishesNetworkFailure() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            new Thread(() -> serve(server, "ICY 200 OK\r\n", new byte[]{7},
+                    new ByteArrayOutputStream())).start();
+            AtomicInteger attempts = new AtomicInteger();
+            startTimedClient(server.getLocalPort(), (host, port) -> {
+                if (attempts.getAndIncrement() == 0) throw new UnknownHostException(host);
+                return new InetSocketAddress(host, port);
+            });
+            assertState(NtripClient.State.WAITING);
+            assertTrue(details.poll(1, TimeUnit.SECONDS).startsWith("DNS failure:"));
+            waitForBytes(1);
+            assertTrue(attempts.get() >= 2);
+        }
+    }
+
+    @Test
+    public void droppedConnectionIsRetriedAsNetworkFailure() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread caster = new Thread(() -> {
+                try (Socket first = server.accept()) {
+                    InputStream in = first.getInputStream();
+                    int matched = 0;
+                    while (matched < 4) {
+                        int c = in.read();
+                        if (c < 0) return;
+                        matched = (c == (matched % 2 == 0 ? '\r' : '\n'))
+                                ? matched + 1 : (c == '\r' ? 1 : 0);
+                    }
+                    first.getOutputStream().write("ICY 200 OK\r\n\1".getBytes(StandardCharsets.ISO_8859_1));
+                    first.getOutputStream().flush();
+                } catch (Exception ignored) {
+                    return;
+                }
+                serve(server, "ICY 200 OK\r\n", new byte[]{2}, new ByteArrayOutputStream());
+            });
+            caster.start();
+            startTimedClient(server.getLocalPort(),
+                    (host, port) -> new InetSocketAddress(host, port));
+            assertState(NtripClient.State.WAITING);
+            assertTrue(details.poll(1, TimeUnit.SECONDS).startsWith("Network failure:"));
+            waitForBytes(2);
+            caster.join(2000);
+        }
+    }
+
+    private void startTimedClient(int port, NtripClient.Resolver resolver) {
+        client = new NtripClient(new NtripConfig("127.0.0.1", port, "MOUNT", "", "", false),
+                (data, length) -> {
+                    synchronized (received) {
+                        received.write(data, 0, length);
+                    }
+                }, (state, bytes, detail) -> {
+                    if (detail != null) details.add(detail);
+                    states.add(state);
+                }, new NtripClient.Timing(2_000, 20, 250, 30, 120), resolver);
+        client.start();
     }
 
     private void startClient(int port, String mountpoint) {
