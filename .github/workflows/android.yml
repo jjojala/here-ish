@@ -57,15 +57,32 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          SNAPSHOT_VERSION="0.4.0-SNAPSHOT-${GITHUB_SHA::7}"
-          echo "Snapshot version: $SNAPSHOT_VERSION"
           ./gradlew --no-daemon assembleRelease \
-            -Papp.versionName="$SNAPSHOT_VERSION" \
+            -Papp.snapshotSha="${GITHUB_SHA::7}" \
             -Papp.versionCode="${{ github.run_number }}" \
             -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify snapshot version
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          python3 -c '
+          import json, os
+          from pathlib import Path
+
+          def version(path):
+              return json.loads(Path(path).read_text())["elements"][0]["versionName"]
+
+          debug = version("app/build/outputs/apk/debug/output-metadata.json")
+          snapshot = version("app/build/outputs/apk/release/output-metadata.json")
+          sha = os.environ["GITHUB_SHA"][:7]
+          expected = f"{debug}-SNAPSHOT-{sha}"
+          if snapshot != expected:
+              raise SystemExit(f"Snapshot version {snapshot!r} does not match {expected!r}")
+          print(f"Snapshot version: {snapshot}")
+          '
 
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' }}

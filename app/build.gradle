@@ -17,7 +17,9 @@ android {
         minSdk 24
         targetSdk 35
         versionCode((project.findProperty('app.versionCode') ?: '6') as Integer)
-        versionName project.findProperty('app.versionName') ?: '0.5.2'
+        def baseVersion = project.findProperty('app.versionName') ?: '0.5.2'
+        def snapshotSha = project.findProperty('app.snapshotSha')
+        versionName snapshotSha ? "${baseVersion}-SNAPSHOT-${snapshotSha}" : baseVersion
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 

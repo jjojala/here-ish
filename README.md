@@ -100,7 +100,10 @@ and justify the appropriate service type and permissions for its actual work,
 including any Google Play policy requirements.
 
 The Android GitHub Actions workflow also builds the debug APK and publishes it
-as an artifact.
+as an artifact. When release signing secrets are configured, it also publishes
+a signed snapshot whose version is the Gradle app version followed by
+`-SNAPSHOT-` and the short commit SHA. Update the version in `app/build.gradle`
+for both APKs.
 ## Testing
 
 - `./gradlew testDebugUnitTest createDebugUnitTestCoverageReport`: JUnit tests plus a
