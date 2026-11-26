@@ -22,6 +22,7 @@ import android.widget.TextView;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.Satellite;
+import com.github.jjojala.hereish.BuildConfig;
 
 import java.util.ArrayList;
 
@@ -217,7 +218,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.app_name)
                 .setIcon(R.drawable.ic_launcher)
-                .setMessage(R.string.description)
+                .setMessage(AppInfo.descriptionWithVersion(
+                        getString(R.string.description), BuildConfig.VERSION_NAME))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }

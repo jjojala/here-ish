@@ -32,6 +32,7 @@ import com.github.jjojala.hereish.ntrip.Mountpoint;
 import com.github.jjojala.hereish.ntrip.MountpointSelector;
 import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
 import com.github.jjojala.hereish.ntrip.SourcetableParser;
+import com.github.jjojala.hereish.BuildConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -487,7 +488,8 @@ public class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.app_name)
                 .setIcon(R.drawable.ic_launcher)
-                .setMessage(R.string.description)
+                .setMessage(AppInfo.descriptionWithVersion(
+                        getString(R.string.description), BuildConfig.VERSION_NAME))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
