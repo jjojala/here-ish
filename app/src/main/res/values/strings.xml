@@ -50,6 +50,10 @@
     <string name="ntrip_mountpoints_no_position">Distances unavailable until a GNSS position is available</string>
     <string name="ntrip_user">User</string>
     <string name="ntrip_password">Password</string>
+    <string name="ntrip_credentials_rejected">Caster rejected credentials. Check the user and password in settings.</string>
+    <string name="ntrip_primary_credentials_rejected">Primary credentials rejected; check settings</string>
+    <string name="ntrip_fallback_credentials_rejected">Fallback credentials rejected; check settings</string>
+    <string name="ntrip_passwords_reloaded">Passwords were reloaded from saved settings. Re-enter any unsaved password changes.</string>
     <string name="ntrip_fallback">Reliable fallback caster</string>
     <string name="ntrip_fallback_send_gga">Send position to fallback caster</string>
     <string name="ntrip_fallback_mountpoint">Fallback mountpoint</string>

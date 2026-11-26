@@ -14,6 +14,7 @@ import java.util.Locale;
 
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLParameters;
 
 /**
  * NTRIP (Rev1 and Rev2) client. Connects to a caster, passes the RTCM stream to
@@ -22,6 +23,7 @@ import javax.net.ssl.SSLSocket;
  */
 public final class NtripClient {
     public enum State { STOPPED, CONNECTING, CONNECTED, WAITING, FAILED }
+    public static final String CREDENTIALS_REJECTED = "Caster rejected credentials";
 
     public interface StatusListener {
         /** Called on the client thread. {@code detail} may be null. */
@@ -127,9 +129,10 @@ public final class NtripClient {
                 if (!running) {
                     break;
                 }
-                String category = e instanceof UnknownHostException ? "DNS failure: "
-                        : e instanceof IdleException ? "Idle stream: " : "Network failure: ";
-                notifyStatus(State.WAITING, category + e.getMessage());
+                String category = e instanceof UnknownHostException ? "DNS failure: check caster host"
+                        : e instanceof IdleException ? "Idle stream: no caster data"
+                        : "Network failure: check connection and TLS settings";
+                notifyStatus(State.WAITING, category);
             }
             if (streamStartedAt != 0
                     && elapsedMs() - streamStartedAt >= HEALTHY_SESSION_MS
@@ -158,7 +161,7 @@ public final class NtripClient {
                         .createSocket(s, config.host, config.port, true);
                 socket = s;
                 s.setSoTimeout(timing.connectMs);
-                ((SSLSocket) s).startHandshake();
+                verifyHostname((SSLSocket) s);
             }
             s.setSoTimeout(timing.readMs);
             OutputStream out = s.getOutputStream();
@@ -172,15 +175,16 @@ public final class NtripClient {
             String[] parts = status.split(" ", 3);
             String code = parts.length > 1 ? parts[1] : "";
             if ("401".equals(code) || "403".equals(code)) {
-                throw new FatalException("Caster rejected the credentials: " + status);
+                throw new FatalException(CREDENTIALS_REJECTED + " (HTTP " + code
+                        + "). Check the user and password in settings.");
             }
             if ("404".equals(code) || "410".equals(code)) {
                 throw new FatalException("Mountpoint " + config.mountpoint
-                        + " is not available: " + status);
+                        + " is not available (HTTP " + code + ")");
             }
             if (!sourcetable && !(status.startsWith("ICY ") || status.startsWith("HTTP/"))
                     || (!sourcetable && !"200".equals(code))) {
-                throw new IOException("Unexpected caster response: " + status);
+                throw new IOException("Unexpected caster response");
             }
             if (status.startsWith("HTTP/")) {
                 String header;
@@ -252,7 +256,15 @@ public final class NtripClient {
             sb.append("Authorization: Basic ")
                     .append(base64(credentials.getBytes(StandardCharsets.UTF_8))).append("\r\n");
         }
+
         return sb.append("\r\n").toString();
+    }
+
+    static void verifyHostname(SSLSocket socket) throws IOException {
+        SSLParameters parameters = socket.getSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        socket.setSSLParameters(parameters);
+        socket.startHandshake();
     }
 
     // java.util.Base64 needs API 26 and android.util.Base64 isn't available in JVM tests.

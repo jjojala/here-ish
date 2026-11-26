@@ -8,9 +8,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.SSLSocket;
 
 /** Fetches an NTRIP caster sourcetable. */
 public final class SourcetableFetcher {
+    public static final class AuthenticationException extends IOException {
+        AuthenticationException() {
+            super("Caster rejected credentials");
+        }
+    }
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 15_000;
 
@@ -25,6 +31,8 @@ public final class SourcetableFetcher {
             if (config.tls) {
                 socket = ((SSLSocketFactory) SSLSocketFactory.getDefault())
                         .createSocket(socket, config.host, config.port, true);
+                socket.setSoTimeout(CONNECT_TIMEOUT_MS);
+                NtripClient.verifyHostname((SSLSocket) socket);
             }
             socket.setSoTimeout(READ_TIMEOUT_MS);
             StringBuilder request = new StringBuilder()
@@ -47,11 +55,17 @@ public final class SourcetableFetcher {
 
             InputStream in = socket.getInputStream();
             String status = readLine(in);
+            String[] parts = status.split(" ", 3);
+            String code = parts.length > 1 ? parts[1] : "";
+            if ("401".equals(code) || "403".equals(code)) {
+                throw new AuthenticationException();
+            }
             if (!status.startsWith("SOURCETABLE") && !status.startsWith("HTTP/")
                     && !status.contains(" 200")) {
-                throw new IOException("Unexpected caster response: " + status);
+                throw new IOException("Unexpected caster response");
             }
             if (status.startsWith("HTTP/")) {
+                if (!"200".equals(code)) throw new IOException("Unexpected caster response");
                 String header;
                 boolean sourcetable = false;
                 while (!(header = readLine(in)).isEmpty()) {

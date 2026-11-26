@@ -108,6 +108,8 @@ public class ForegroundService extends Service {
     private long ntripStreamSinceMs;
     private volatile boolean sendPosition = true;
     private volatile String ntripStatus;
+    private boolean primaryCredentialsRejected;
+    private boolean fallbackCredentialsRejected;
     private Notification.Builder builder;
     private NotificationManager manager;
     private FixListener fixListener;
@@ -216,6 +218,7 @@ public class ForegroundService extends Service {
 
     private void startNtrip(NtripConfig config, boolean shouldSendPosition) {
         int generation = ++ntripGeneration;
+        boolean fallback = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK;
         if (ntrip != null) {
             ntrip.stop();
         }
@@ -224,9 +227,7 @@ public class ForegroundService extends Service {
         ntripBytes = 0;
         ntripStreamSinceMs = -1;
         sendPosition = shouldSendPosition;
-        ntripStatus = getString(R.string.ntrip_status_format,
-                config.host, config.port, config.mountpoint,
-                NtripClient.State.CONNECTING.name(), 0);
+        ntripStatus = ntripStatus(config, NtripClient.State.CONNECTING.name(), 0);
         NtripConfig selected = config;
         ntrip = new NtripClient(selected, (data, length) -> {
                     StreamNmeaSource receiver = source;
@@ -236,8 +237,14 @@ public class ForegroundService extends Service {
                 },
                 (state, bytes, detail) -> mainHandler.post(() -> {
                     if (generation == ntripGeneration && running) {
-                        ntripStatus = getString(R.string.ntrip_status_format,
-                                selected.host, selected.port, selected.mountpoint,
+                        if (state == NtripClient.State.CONNECTED
+                                || (state == NtripClient.State.FAILED && detail != null
+                                && detail.startsWith(NtripClient.CREDENTIALS_REJECTED))) {
+                            boolean rejected = state == NtripClient.State.FAILED;
+                            if (fallback) fallbackCredentialsRejected = rejected;
+                            else primaryCredentialsRejected = rejected;
+                        }
+                        ntripStatus = ntripStatus(selected,
                                 detail == null ? state.name() : state.name() + " (" + detail + ")",
                                 bytes);
                         if (state == NtripClient.State.CONNECTED && bytes > ntripBytes) {
@@ -280,6 +287,18 @@ public class ForegroundService extends Service {
                     }
                 }));
         ntrip.start();
+    }
+
+    private String ntripStatus(NtripConfig config, String state, long bytes) {
+        String status = getString(R.string.ntrip_status_format,
+                config.host, config.port, config.mountpoint, state, bytes);
+        if (primaryCredentialsRejected) {
+            status += " · " + getString(R.string.ntrip_primary_credentials_rejected);
+        }
+        if (fallbackCredentialsRejected) {
+            status += " · " + getString(R.string.ntrip_fallback_credentials_rejected);
+        }
+        return status;
     }
 
     private void applyNtripFix(int quality) {
