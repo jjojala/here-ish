@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+-->
+
 <resources>
     <color name="fix_warning">#FF8A80</color>
 </resources>

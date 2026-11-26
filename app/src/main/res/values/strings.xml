@@ -1,6 +1,12 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+-->
+
 <resources>
     <string name="app_name">Here-ish</string>
     <string name="description">Runs an NMEA GNSS receiver and publishes Android mock locations. Source and NTRIP settings are available from Settings.</string>
+    <string name="license_notice">Copyright \u00A9 2026 Jari Ojala\n\nLicensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).\n\nThis is free software: you may redistribute and modify it under the GPL. It comes WITHOUT ANY WARRANTY, including implied warranties of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\nLicense: https://www.gnu.org/licenses/gpl-3.0.html\nSource: https://github.com/jjojala/here-ish</string>
     <string name="start_service">Start service</string>
     <string name="stop_service">Stop service</string>
     <string name="channel_name">Foreground service</string>

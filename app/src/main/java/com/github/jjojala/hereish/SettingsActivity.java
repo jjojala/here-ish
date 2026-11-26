@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+
 package com.github.jjojala.hereish;
 
 import android.Manifest;
@@ -498,7 +501,8 @@ public class SettingsActivity extends Activity {
                 .setTitle(R.string.app_name)
                 .setIcon(R.drawable.ic_launcher)
                 .setMessage(AppInfo.descriptionWithVersion(
-                        getString(R.string.description), BuildConfig.VERSION_NAME))
+                        getString(R.string.description), BuildConfig.VERSION_NAME,
+                        getString(R.string.license_notice)))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }

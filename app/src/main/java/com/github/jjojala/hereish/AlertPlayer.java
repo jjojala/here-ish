@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+
 package com.github.jjojala.hereish;
 
 import android.media.AudioManager;
