@@ -59,7 +59,7 @@ public class ForegroundService extends Service {
         }
 
         public String receiverStatus() {
-            return receiverStatus + " · " + sentenceCount + " NMEA sentences";
+            return receiverStatus;
         }
 
         /** Human-readable NTRIP state, or null when NTRIP is off. */
@@ -95,7 +95,6 @@ public class ForegroundService extends Service {
     private final NmeaParser parser = new NmeaParser();
     private volatile StreamNmeaSource source;
     private volatile String receiverStatus = "";
-    private volatile long sentenceCount;
     private MockLocationPublisher mockPublisher;
     private volatile NtripClient ntrip;
     private volatile int ntripGeneration;
@@ -132,11 +131,8 @@ public class ForegroundService extends Service {
             if (fixFreshness.isStale() && !staleShown) {
                 staleShown = true;
                 mockPublisher.setAvailable(false);
-                builder.setSmallIcon(R.drawable.ic_fix_lost)
-                        .setContentText(getString(R.string.notification_no_fix))
-                        .setStyle(null);
-                manager.notify(NOTIFICATION_ID, builder.build());
             }
+            updateNotification();
             mainHandler.postDelayed(this, STALE_CHECK_MS);
         }
     };
@@ -161,7 +157,7 @@ public class ForegroundService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         builder.setSmallIcon(R.drawable.ic_fix_lost)
                 .setVisibility(Notification.VISIBILITY_SECRET)
-                .setContentTitle(getString(R.string.app_name))
+                .setContentTitle(getString(R.string.app_name) + " " + BuildConfig.VERSION_NAME)
                 .setContentText(getString(R.string.notification_text))
                 .setContentIntent(openApp)
                 .setOngoing(true);
@@ -192,11 +188,19 @@ public class ForegroundService extends Service {
             startNtrip(ntripConfig, sendPosition);
         }
 
-        source = new StreamNmeaSource(receiverFactory(), status -> receiverStatus = status);
-        sentenceCount = 0;
+        GnssSettings gnssSettings = new GnssSettings(this);
+        String transport = receiverName(gnssSettings.source());
+        receiverStatus = StatusText.receiverStatus(transport, "Connecting");
+        source = new StreamNmeaSource(receiverFactory(gnssSettings), status ->
+                mainHandler.post(() -> {
+                    if (running) {
+                        receiverStatus = StatusText.receiverStatus(
+                                transport, receiverConnectionState(status));
+                        updateNotification();
+                    }
+                }));
         acceptingFixes = true;
         source.start(sentence -> {
-            sentenceCount++;
             if (ntrip != null && sendPosition && sentence.contains("GGA,")) {
                 ntrip.setPosition(sentence);
             }
@@ -224,9 +228,7 @@ public class ForegroundService extends Service {
         ntripBytes = 0;
         ntripStreamSinceMs = -1;
         sendPosition = shouldSendPosition;
-        ntripStatus = getString(R.string.ntrip_status_format,
-                config.host, config.port, config.mountpoint,
-                NtripClient.State.CONNECTING.name(), 0);
+        ntripStatus = formatNtripStatus(config, NtripClient.State.CONNECTING, 0);
         NtripConfig selected = config;
         ntrip = new NtripClient(selected, (data, length) -> {
                     StreamNmeaSource receiver = source;
@@ -236,10 +238,7 @@ public class ForegroundService extends Service {
                 },
                 (state, bytes, detail) -> mainHandler.post(() -> {
                     if (generation == ntripGeneration && running) {
-                        ntripStatus = getString(R.string.ntrip_status_format,
-                                selected.host, selected.port, selected.mountpoint,
-                                detail == null ? state.name() : state.name() + " (" + detail + ")",
-                                bytes);
+                        ntripStatus = formatNtripStatus(selected, state, bytes);
                         if (state == NtripClient.State.CONNECTED && bytes > ntripBytes) {
                             ntripBytes = bytes;
                             long now = SystemClock.elapsedRealtime();
@@ -277,9 +276,38 @@ public class ForegroundService extends Service {
                                 }, CANDIDATE_SWITCH_DELAY_MS);
                             }
                         }
+                        updateNotification();
                     }
                 }));
         ntrip.start();
+    }
+
+    private String formatNtripStatus(NtripConfig config, NtripClient.State state, long bytes) {
+        String tier = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK
+                ? "Fallback source" : "Primary source";
+        String connection;
+        switch (state) {
+            case CONNECTED: connection = "Connected"; break;
+            case WAITING: connection = "Retrying (transient failure)"; break;
+            case FAILED: connection = "Fatal failure"; break;
+            case STOPPED: connection = "Stopped"; break;
+            default: connection = "Connecting"; break;
+        }
+        return StatusText.ntripStatus(tier, config.host, config.port, config.mountpoint,
+                connection, bytes);
+    }
+
+    private static String receiverConnectionState(String status) {
+        if ("Connected".equals(status)) {
+            return "Connected";
+        }
+        if (status != null && status.startsWith("Disconnected:")) {
+            return "Retrying (transient failure)";
+        }
+        if ("Stopped".equals(status)) {
+            return "Stopped";
+        }
+        return "Connecting";
     }
 
     private void applyNtripFix(int quality) {
@@ -366,8 +394,15 @@ public class ForegroundService extends Service {
                 + config.host + ":" + config.port;
     }
 
-    private StreamNmeaSource.TransportFactory receiverFactory() {
-        GnssSettings gnss = new GnssSettings(this);
+    private String receiverName(String source) {
+        switch (source) {
+            case GnssSettings.TCP: return "TCP receiver";
+            case GnssSettings.BLUETOOTH: return "Bluetooth receiver";
+            default: return "Simulator";
+        }
+    }
+
+    private StreamNmeaSource.TransportFactory receiverFactory(GnssSettings gnss) {
         switch (gnss.source()) {
             case GnssSettings.TCP:
                 return attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt);
@@ -398,16 +433,31 @@ public class ForegroundService extends Service {
         fixFreshness.touchAt(receivedAt);
         staleShown = false;
         mockPublisher.publish(fix);
-        int[] icons = {R.drawable.ic_fix_lost, R.drawable.ic_fix_gnss,
-                R.drawable.ic_fix_float, R.drawable.ic_fix_fixed};
-        builder.setSmallIcon(icons[StatusText.iconLevel(fix.quality)])
-                .setContentText(StatusText.summary(fix))
-                .setStyle(new Notification.BigTextStyle()
-                        .bigText(StatusText.details(fix, ntripStatus)));
-        manager.notify(NOTIFICATION_ID, builder.build());
+        updateNotification();
         if (fixListener != null) {
             fixListener.onFix(fix);
         }
+    }
+
+    private void updateNotification() {
+        long age = fixFreshness.ageMs();
+        long ageSeconds = age < 0 ? -1 : age / 1000;
+        boolean stale = fixFreshness.isStale();
+        int icon = R.drawable.ic_fix_lost;
+        if (latestFix != null && !stale) {
+            switch (StatusText.iconLevel(latestFix.quality)) {
+                case 3: icon = R.drawable.ic_fix_fixed; break;
+                case 2: icon = R.drawable.ic_fix_float; break;
+                case 1: icon = R.drawable.ic_fix_gnss; break;
+                default: break;
+            }
+        }
+        builder.setSmallIcon(icon)
+                .setContentText(StatusText.summary(latestFix, ageSeconds, stale))
+                .setStyle(new Notification.BigTextStyle().bigText(StatusText.diagnostics(
+                        latestFix, ageSeconds, stale, receiverStatus, ntripStatus,
+                        BuildConfig.VERSION_NAME)));
+        manager.notify(NOTIFICATION_ID, builder.build());
     }
 
     @Override

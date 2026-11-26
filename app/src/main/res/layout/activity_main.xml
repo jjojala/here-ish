@@ -54,5 +54,11 @@
         android:onClick="allowBackgroundRunning"
         android:paddingTop="8dp" />
 
+    <TextView
+        android:id="@+id/app_version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp" />
+
 </LinearLayout>
 </ScrollView>

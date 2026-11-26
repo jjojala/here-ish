@@ -22,6 +22,7 @@ import android.widget.TextView;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.Satellite;
+import com.github.jjojala.hereish.nmea.StatusText;
 import com.github.jjojala.hereish.BuildConfig;
 
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
     private TextView mockView;
     private TextView ntripView;
     private TextView receiverView;
+    private TextView versionView;
     private ForegroundService.LocalBinder binder;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
@@ -82,6 +84,8 @@ public class MainActivity extends Activity {
         mockView = findViewById(R.id.mock_status);
         ntripView = findViewById(R.id.ntrip_status);
         receiverView = findViewById(R.id.receiver_status);
+        versionView = findViewById(R.id.app_version);
+        versionView.setText(StatusText.appVersion(BuildConfig.VERSION_NAME));
     }
 
     @Override
@@ -273,19 +277,18 @@ public class MainActivity extends Activity {
             return;
         }
         mockView.setText(binder.isMockActive() ? R.string.mock_active : R.string.mock_inactive);
-        receiverView.setText(getString(R.string.receiver_status_format, binder.receiverStatus()));
+        receiverView.setText(binder.receiverStatus());
         String ntrip = binder.ntripStatus();
         ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
     }
 
     private void updateFixAge() {
-        if (binder == null || !binder.isFixStale()) {
+        if (binder == null) {
             fixAgeView.setText("");
             return;
         }
         long age = binder.fixAgeSeconds();
-        fixAgeView.setText(age < 0 ? getString(R.string.fix_age_never)
-                : getString(R.string.fix_age_stale, age));
+        fixAgeView.setText(StatusText.fixAge(age, binder.isFixStale()));
     }
 
     private String signalText(GnssFix fix) {
