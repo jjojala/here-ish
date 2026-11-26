@@ -8,6 +8,9 @@ The main use case is field surveying/mapping, i.e. slow moving surveyee on terra
 This app therefore tends to be particularly usefull for orienteering mappers, with apps like
 [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/).
 
+See [ARCHITECTURE.MD](ARCHITECTURE.MD) for the component and key-class views,
+runtime data flows and architectural constraints.
+
 ## Key Features
 
 * Classic Bluetooth SPP/RFCOM support. The device needs to paired before conenction. Bluetooth Low Enervy (BLE) is not supported.
