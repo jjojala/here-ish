@@ -14,7 +14,6 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.app.ActionBar;
 import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -85,13 +84,7 @@ public class SettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(true);
         }
-        ActionBar actionBar = getActionBar();
-        if (actionBar != null) {
-            actionBar.setTitle(R.string.settings);
-            actionBar.setIcon(R.drawable.ic_launcher);
-            actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setDisplayShowHomeEnabled(true);
-        }
+        AppActionBar.configure(this, R.string.settings, true);
         simulated = findViewById(R.id.source_simulated);
         tcp = findViewById(R.id.source_tcp);
         bluetooth = findViewById(R.id.source_bluetooth);
