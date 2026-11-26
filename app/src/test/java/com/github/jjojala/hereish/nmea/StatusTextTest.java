@@ -26,6 +26,42 @@ public class StatusTextTest {
     }
 
     @Test
+    public void diagnosticsIncludeFreshnessSourcesAndVersion() {
+        String receiver = StatusText.receiverStatus(
+                "TCP receiver", "Retrying (transient failure)");
+        String ntrip = StatusText.ntripStatus(
+                "Fallback source", "caster.example", 2101, "RTK", "Connected", 125);
+        String d = StatusText.diagnostics(
+                fix(4, 0.014, 0.6), 2, false, receiver, ntrip, "0.5.0");
+
+        assertTrue(d, d.startsWith(
+                "RTK fixed · ±0.014 m · 24 satellites in fix · Fix age 2 s"));
+        assertTrue(d, d.contains(receiver));
+        assertTrue(d, d.contains(
+                "NTRIP: Fallback source · caster.example:2101/RTK · Connected · 125 bytes received"));
+        assertTrue(d, d.endsWith("Version 0.5.0"));
+    }
+
+    @Test
+    public void staleAndMissingFixesAreExplicit() {
+        assertEquals("RTK fixed · ±0.014 m · 24 satellites in fix · STALE — last fix 7 s ago",
+                StatusText.summary(fix(4, 0.014, 0.6), 7, true));
+        assertEquals("No fix · No fix yet", StatusText.summary(null, -1, true));
+    }
+
+    @Test
+    public void ntripStatusDistinguishesRetryFromFatalFailure() {
+        String retry = StatusText.ntripStatus(
+                "Primary source", "caster.example", 2101, "RTK",
+                "Retrying (transient failure)", 0);
+        String fatal = StatusText.ntripStatus(
+                "Primary source", "caster.example", 2101, "RTK", "Fatal failure", 0);
+
+        assertTrue(retry, retry.contains("Retrying (transient failure)"));
+        assertTrue(fatal, fatal.contains("Fatal failure"));
+    }
+
+    @Test
     public void iconLevels() {
         assertEquals(3, StatusText.iconLevel(4));
         assertEquals(2, StatusText.iconLevel(5));

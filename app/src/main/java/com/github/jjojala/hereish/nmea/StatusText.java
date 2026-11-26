@@ -18,6 +18,32 @@ public final class StatusText {
         return sb.toString();
     }
 
+    public static String summary(GnssFix fix, long ageSeconds, boolean stale) {
+        return (fix == null ? "No fix" : summary(fix)) + " · " + fixAge(ageSeconds, stale);
+    }
+
+    public static String fixAge(long ageSeconds, boolean stale) {
+        if (ageSeconds < 0) {
+            return "No fix yet";
+        }
+        return stale ? "STALE — last fix " + ageSeconds + " s ago"
+                : "Fix age " + ageSeconds + " s";
+    }
+
+    public static String receiverStatus(String transport, String state) {
+        return "GNSS transport: " + transport + " · " + state;
+    }
+
+    public static String ntripStatus(String tier, String caster, int port, String mountpoint,
+                                     String state, long bytes) {
+        return String.format(Locale.ROOT, "NTRIP: %s · %s:%d/%s · %s · %d bytes received",
+                tier, caster, port, mountpoint, state, bytes);
+    }
+
+    public static String appVersion(String version) {
+        return "Version " + version;
+    }
+
     /** Multi-line detail; ntrip may be null when NTRIP is off. */
     public static String details(GnssFix fix, String ntrip) {
         StringBuilder sb = new StringBuilder(summary(fix));
@@ -29,6 +55,24 @@ public final class StatusText {
                     .append(" · signal ").append(level).append("/5");
         }
         sb.append('\n').append(ntrip == null ? "NTRIP off" : ntrip);
+        return sb.toString();
+    }
+
+    public static String diagnostics(GnssFix fix, long ageSeconds, boolean stale,
+                                     String receiver, String ntrip, String version) {
+        StringBuilder sb = new StringBuilder(summary(fix, ageSeconds, stale));
+        if (fix != null) {
+            sb.append('\n').append(String.format(Locale.ROOT, "hAcc %s, vAcc %s, HDOP %s",
+                    metres(fix.hAccMeters), metres(fix.vAccMeters), metres(fix.hdop)));
+            if (!fix.satellitesInView.isEmpty()) {
+                int level = Satellite.signalLevel(fix.satellitesInView);
+                sb.append('\n').append(Satellite.summary(fix.satellitesInView))
+                        .append(" · signal ").append(level).append("/5");
+            }
+        }
+        sb.append('\n').append(receiver)
+                .append('\n').append(ntrip == null ? "NTRIP off" : ntrip)
+                .append('\n').append(appVersion(version));
         return sb.toString();
     }
 
