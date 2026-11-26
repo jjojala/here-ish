@@ -13,7 +13,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.IBinder;
-import android.app.ActionBar;
 import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -70,13 +69,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(true);
         }
-        ActionBar actionBar = getActionBar();
-        if (actionBar != null) {
-            actionBar.setTitle(R.string.app_name);
-            actionBar.setIcon(R.drawable.ic_launcher);
-            actionBar.setDisplayShowHomeEnabled(true);
-            actionBar.setDisplayUseLogoEnabled(true);
-        }
+        AppActionBar.configure(this, R.string.app_name, false);
         fixView = findViewById(R.id.fix);
         batteryView = findViewById(R.id.battery_status);
         fixAgeView = findViewById(R.id.fix_age);
@@ -86,6 +79,9 @@ public class MainActivity extends Activity {
         receiverView = findViewById(R.id.receiver_status);
         versionView = findViewById(R.id.app_version);
         versionView.setText(StatusText.appVersion(BuildConfig.VERSION_NAME));
+        if (getActionBar() != null && getActionBar().isShowing()) {
+            versionView.setVisibility(View.GONE);
+        }
     }
 
     @Override

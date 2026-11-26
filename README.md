@@ -25,6 +25,8 @@ runtime data flows and architectural constraints.
 * Support Android mock location, i.e. the accurate positions are provided to other apps through Android's location service (as usual)
 * Audio indication of lost or degraded GNSS fix
 * Summary view & notifications
+* Light and dark appearance follows Android's system theme, with no separate app setting.
+* Action-bar header shows the version above the screen title and a vertically centered app icon.
 
 ## Hardware & Android Support
 

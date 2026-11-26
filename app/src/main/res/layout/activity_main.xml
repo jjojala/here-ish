@@ -21,7 +21,7 @@
         android:id="@+id/fix_age"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#C62828" />
+        android:textColor="@color/fix_warning" />
 
     <TextView
         android:id="@+id/satellite_summary"
