@@ -1,3 +1,8 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+-->
+
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.Light" />
 </resources>

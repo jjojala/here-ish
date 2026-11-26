@@ -19,6 +19,10 @@ You may redistribute and modify it under those terms. It is distributed
 without any warranty, including the implied warranties of merchantability
 or fitness for a particular purpose. See [LICENSE](LICENSE) for the full terms.
 
+Maintained source, resource, build and workflow files carry
+`SPDX-License-Identifier: GPL-3.0-or-later` headers. Keep these headers on
+new files and preserve any applicable third-party notices.
+
 When distributing an APK, provide the corresponding source and necessary
 build files under the GPL. Release tags should identify the source matching
 each distributed build. The app's Info dialogs also display the license,
