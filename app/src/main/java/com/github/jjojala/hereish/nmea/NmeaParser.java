@@ -26,6 +26,20 @@ public final class NmeaParser {
     private double vAcc = Double.NaN;
     private double accTime = Double.NaN;
     private double fixTime = Double.NaN;
+    private double hdopTime = Double.NaN;
+    private long accReceivedNanos;
+    private long hdopReceivedNanos;
+    private boolean noFix;
+    private double noFixTime = Double.NaN;
+    private final java.util.function.LongSupplier clockNanos;
+
+    public NmeaParser() {
+        this(System::nanoTime);
+    }
+
+    NmeaParser(java.util.function.LongSupplier clockNanos) {
+        this.clockNanos = clockNanos;
+    }
     // Completed GSV lists per talker and signal id, and ones being received.
     private final java.util.Map<String, java.util.List<Satellite>> viewComplete = new java.util.HashMap<>();
     private final java.util.Map<String, java.util.List<Satellite>> viewPending = new java.util.HashMap<>();
@@ -73,9 +87,9 @@ public final class NmeaParser {
         if (!updated) {
             return null;
         }
-        boolean accFresh = !Double.isNaN(accTime) && !Double.isNaN(fixTime)
-                && timeDifference(accTime, fixTime) <= MAX_ACCURACY_AGE_S;
-        return new GnssFix(latitude, longitude, altitude, speed, course, hdop,
+        boolean accFresh = fresh(accTime, accReceivedNanos);
+        return new GnssFix(latitude, longitude, altitude, speed, course,
+                fresh(hdopTime, hdopReceivedNanos) ? hdop : Double.NaN,
                 quality, satellites, utcTime, pdop, vdop,
                 accFresh ? hAcc : Double.NaN, accFresh ? vAcc : Double.NaN, diffAge,
                 satellitesInView());
@@ -113,12 +127,25 @@ public final class NmeaParser {
         if (f.length < 10) {
             return false;
         }
+        int previousQuality = quality;
+        boolean recovering = noFix;
         quality = (int) number(f[6], 0);
         satellites = (int) number(f[7], -1);
         hdop = number(f[8], Double.NaN);
         altitude = number(f[9], Double.NaN);
         utcTime = time(f[1]);
         fixTime = seconds(f[1]);
+        hdopTime = fixTime;
+        hdopReceivedNanos = clockNanos.getAsLong();
+        noFix = quality == 0;
+        if (noFix) {
+            noFixTime = fixTime;
+        }
+        if (noFix || ((recovering || (previousQuality != 0 && previousQuality != quality))
+                && (!Double.isFinite(accTime) || !Double.isFinite(fixTime)
+                || timeDifference(accTime, fixTime) > 0.001))) {
+            accTime = Double.NaN;
+        }
         if (f.length > 13) {
             diffAge = number(f[13], diffAge);
         }
@@ -127,11 +154,35 @@ public final class NmeaParser {
 
     // $--RMC,time,status,lat,N/S,lon,E/W,speed(kn),course,date,...
     private boolean rmc(String[] f) {
-        if (f.length < 9 || !f[2].equals("A")) {
+        if (f.length < 9) {
             return false;
         }
+        if (!f[2].equals("A")) {
+            noFix = true;
+            noFixTime = seconds(f[1]);
+            quality = 0;
+            accTime = Double.NaN;
+            hdopTime = Double.NaN;
+            return false;
+        }
+        double rmcTime = seconds(f[1]);
+        if (noFix) {
+            double elapsed = (rmcTime - noFixTime + 86400) % 86400;
+            if (!Double.isFinite(rmcTime) || !Double.isFinite(noFixTime)
+                    || elapsed <= 0.001 || elapsed >= 43200) {
+                return false;
+            }
+            if (!Double.isFinite(accTime) || timeDifference(accTime, rmcTime) > 0.001) {
+                accTime = Double.NaN;
+            }
+            hdopTime = Double.NaN;
+            noFix = false;
+        }
+        if (quality == 0) {
+            quality = 1;
+        }
         utcTime = time(f[1]);
-        fixTime = seconds(f[1]);
+        fixTime = rmcTime;
         speed = number(f[7], Double.NaN) * KNOTS_TO_MPS;
         course = number(f[8], Double.NaN);
         return position(f[3], f[4], f[5], f[6]);
@@ -142,12 +193,11 @@ public final class NmeaParser {
         if (f.length < 9) {
             return;
         }
-        double lat = number(f[6], Double.NaN);
-        double lon = number(f[7], Double.NaN);
-        double alt = number(f[8], Double.NaN);
-        accTime = seconds(f[1]);
-        hAcc = Math.sqrt(lat * lat + lon * lon); // NaN if either is missing
-        vAcc = alt;
+        double lat = nonNegative(f[6]);
+        double lon = nonNegative(f[7]);
+        double alt = positive(f[8]);
+        double horizontal = Math.hypot(lat, lon);
+        updateAccuracy(seconds(f[1]), horizontal > 0 ? horizontal : Double.NaN, alt);
     }
 
     // $--GSA,mode,fixType,sv x12,pdop,hdop,vdop[,systemId]
@@ -170,8 +220,11 @@ public final class NmeaParser {
         usedByConstellation.put(constellation == null ? "" : constellation, used);
         pdop = number(f[15], Double.NaN);
         vdop = number(f[17], Double.NaN);
-        if (Double.isNaN(hdop)) {
+        if ((!Double.isFinite(hdop) || hdop <= 0 || !fresh(hdopTime, hdopReceivedNanos))
+                && !noFix) {
             hdop = number(f[16], Double.NaN);
+            hdopTime = fixTime;
+            hdopReceivedNanos = clockNanos.getAsLong();
         }
     }
 
@@ -232,9 +285,7 @@ public final class NmeaParser {
         if (f.length < 18 || !f[1].equals("00")) {
             return;
         }
-        accTime = seconds(f[2]);
-        hAcc = number(f[9], Double.NaN);
-        vAcc = number(f[10], Double.NaN);
+        updateAccuracy(seconds(f[2]), positive(f[9]), positive(f[10]));
         diffAge = number(f[14], diffAge);
         vdop = number(f[16], vdop);
     }
@@ -270,9 +321,12 @@ public final class NmeaParser {
             return Double.NaN;
         }
         try {
-            return Integer.parseInt(value.substring(0, 2)) * 3600
-                    + Integer.parseInt(value.substring(2, 4)) * 60
-                    + Double.parseDouble(value.substring(4));
+            int hours = Integer.parseInt(value.substring(0, 2));
+            int minutes = Integer.parseInt(value.substring(2, 4));
+            double seconds = Double.parseDouble(value.substring(4));
+            return hours >= 0 && hours < 24 && minutes >= 0 && minutes < 60
+                    && Double.isFinite(seconds) && seconds >= 0 && seconds < 60
+                    ? hours * 3600 + minutes * 60 + seconds : Double.NaN;
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
@@ -281,6 +335,30 @@ public final class NmeaParser {
     private static double timeDifference(double a, double b) {
         double d = Math.abs(a - b);
         return Math.min(d, 86400 - d); // across midnight
+    }
+
+    private boolean fresh(double time, long receivedNanos) {
+        long age = clockNanos.getAsLong() - receivedNanos;
+        return Double.isFinite(time) && Double.isFinite(fixTime)
+                && timeDifference(time, fixTime) <= MAX_ACCURACY_AGE_S
+                && age >= 0 && age <= MAX_ACCURACY_AGE_S * 1_000_000_000L;
+    }
+
+    private void updateAccuracy(double time, double horizontal, double vertical) {
+        hAcc = horizontal;
+        vAcc = vertical;
+        accTime = time;
+        accReceivedNanos = clockNanos.getAsLong();
+    }
+
+    private static double nonNegative(String value) {
+        double n = number(value, Double.NaN);
+        return Double.isFinite(n) && n >= 0 ? n : Double.NaN;
+    }
+
+    private static double positive(String value) {
+        double n = number(value, Double.NaN);
+        return Double.isFinite(n) && n > 0 ? n : Double.NaN;
     }
 
     private static String time(String value) {

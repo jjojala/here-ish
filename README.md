@@ -87,3 +87,15 @@ as an artifact.
 - `./gradlew connectedDebugAndroidTest`: a smoke test that runs the real service on
   the simulated receiver; CI runs it on an Android 7.1 (API 25) emulator, the oldest
   supported tablet (Galaxy Tab Active2).
+
+Mock locations use fresh PUBX or GST horizontal and vertical accuracy estimates when
+available. Otherwise, horizontal accuracy is estimated as HDOP × 3 m, bounded to
+0.001–100 m, or defaults to 5 m when HDOP is unavailable. Vertical accuracy is
+omitted when unavailable and on Android versions before API 26. These fallback
+values are estimates, not survey-grade uncertainty measurements.
+
+For field verification, select Here-ish as the mock location app, connect a receiver,
+and open a survey app such as OpenOrienteering Mapper. Compare the visible location
+uncertainty ring with the receiver's reported horizontal accuracy for GNSS, DGNSS,
+RTK float, and RTK fixed; also verify the app stops receiving updates after loss of
+fix. Record the device, Android version, survey app version, receiver and results.

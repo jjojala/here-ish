@@ -95,6 +95,74 @@ public class NmeaParserTest {
     }
 
     @Test
+    public void invalidAccuracyAndTimesAreNotUsed() {
+        NmeaParser p = new NmeaParser();
+        p.feed(s("GNGST,123519,1,1,1,0,-0.03,0.04,-0.08"));
+        GnssFix fix = p.feed(GGA);
+        assertTrue(Double.isNaN(fix.hAccMeters));
+        assertTrue(Double.isNaN(fix.vAccMeters));
+        p.feed(s("PUBX,00,123519,0,N,0,E,0,G3,Infinity,-1,0,0,0,0,0,0,0,0"));
+        fix = p.feed(GGA);
+        assertTrue(Double.isNaN(fix.hAccMeters));
+        assertTrue(Double.isNaN(fix.vAccMeters));
+        p.feed(s("GNGST,999999,1,1,1,0,0.03,0.04,0.08"));
+        assertTrue(Double.isNaN(p.feed(GGA).hAccMeters));
+    }
+
+    @Test
+    public void accuracyAndHdopExpireByEpochAndReceiptTime() {
+        long[] now = {1};
+        NmeaParser p = new NmeaParser(() -> now[0]);
+        p.feed(s("GNGST,235959,1,1,1,0,0.03,0.04,0.08"));
+        GnssFix fix = p.feed(s("GPGGA,000001,4807.038,N,01131.000,E,1,08,0.9,545.4,M,,,,"));
+        assertEquals(0.05, fix.hAccMeters, 1e-9);
+        now[0] += 3_000_000_001L;
+        fix = p.feed(s("GPRMC,000001,A,4807.038,N,01131.000,E,0,0,230394"));
+        assertTrue(Double.isNaN(fix.hAccMeters));
+        assertTrue(Double.isNaN(fix.hdop));
+        p.feed(s("GNGST,000001,1,1,1,0,0.03,0.04,0.08"));
+        fix = p.feed(s("GPRMC,000005,A,4807.038,N,01131.000,E,0,0,230394"));
+        assertTrue(Double.isNaN(fix.hAccMeters));
+    }
+
+    @Test
+    public void noFixAndQualityChangesDoNotReuseOldAccuracy() {
+        NmeaParser p = new NmeaParser();
+        p.feed(s("GNGST,123519,1,1,1,0,0.03,0.04,0.08"));
+        p.feed(s("GPGGA,123519,4807.038,N,01131.000,E,4,08,0.9,545.4,M,,,,"));
+        GnssFix degraded = p.feed(s("GPGGA,123520,4807.038,N,01131.000,E,5,08,0.9,545.4,M,,,,"));
+        assertTrue(Double.isNaN(degraded.hAccMeters));
+        assertNull(p.feed(s("GPGGA,123521,,,,,0,00,,,M,,,,")));
+        assertNull(p.feed(s("GPRMC,123521,A,4807.038,N,01131.000,E,0,0,230394")));
+        GnssFix recovered = p.feed(s("GPGGA,123522,4807.038,N,01131.000,E,1,08,1.0,545.4,M,,,,"));
+        assertTrue(Double.isNaN(recovered.hAccMeters));
+    }
+
+    @Test
+    public void rmcOnlyReceiverPublishesAndRecoversAfterVoid() {
+        NmeaParser p = new NmeaParser();
+        GnssFix fix = p.feed(RMC);
+        assertEquals(1, fix.quality);
+        assertNull(p.feed(s("GPRMC,123520,V,,,,,,,230394")));
+        assertNull(p.feed(s("GPRMC,123520,A,4807.038,N,01131.000,E,0,0,230394")));
+        fix = p.feed(s("GPRMC,123521,A,4807.038,N,01131.000,E,0,0,230394"));
+        assertEquals(1, fix.quality);
+        assertTrue(Double.isNaN(fix.hdop));
+        assertTrue(Double.isNaN(fix.hAccMeters));
+    }
+
+    @Test
+    public void gsaReplacesExpiredGgaHdop() {
+        long[] now = {1};
+        NmeaParser p = new NmeaParser(() -> now[0]);
+        p.feed(GGA);
+        now[0] += 3_000_000_001L;
+        p.feed(s("GNGSA,A,3,01,02,03,04,05,06,07,08,,,,,1.8,1.0,1.5,1"));
+        GnssFix fix = p.feed(s("GPRMC,123520,A,4807.038,N,01131.000,E,0,0,230394"));
+        assertEquals(1.0, fix.hdop, 1e-9);
+    }
+
+    @Test
     public void gsaGivesDops() {
         NmeaParser p = new NmeaParser();
         assertNull(p.feed(s("GNGSA,A,3,01,02,03,04,05,06,07,08,,,,,1.8,1.0,1.5,1")));
