@@ -118,12 +118,15 @@ public class ForegroundService extends Service {
     private boolean audioEnabled;
     private volatile boolean acceptingFixes;
     private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
+    private final Freshness ntripFixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private boolean staleShown;
     private final Runnable staleCheck = new Runnable() {
         @Override
         public void run() {
             if (fixFreshness.isStale()) {
                 alert(alerts.onStale(SystemClock.elapsedRealtime()));
+            }
+            if (ntripFixFreshness.isStale()) {
                 applyNtripFix(0);
             }
             if (fixFreshness.isStale() && !staleShown) {
@@ -200,9 +203,10 @@ public class ForegroundService extends Service {
             GnssFix fix = parser.feed(sentence);
             if (fix != null) {
                 long receivedAt = SystemClock.elapsedRealtime();
+                boolean gga = sentence.length() >= 6 && sentence.substring(3, 6).equals("GGA");
                 mainHandler.post(() -> {
                     if (acceptingFixes && SystemClock.elapsedRealtime() - receivedAt <= FIX_STALE_MS) {
-                        onFix(fix, receivedAt);
+                        onFix(fix, receivedAt, gga);
                     }
                 });
             }
@@ -381,9 +385,12 @@ public class ForegroundService extends Service {
         }
     }
 
-    private void onFix(GnssFix fix, long receivedAt) {
+    private void onFix(GnssFix fix, long receivedAt, boolean gga) {
         latestFix = fix;
-        applyNtripFix(fix.quality);
+        if (gga) {
+            ntripFixFreshness.touchAt(receivedAt);
+            applyNtripFix(fix.quality);
+        }
         if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {
             new NtripSettings(this).saveReferencePosition(fix.latitude, fix.longitude);
         }

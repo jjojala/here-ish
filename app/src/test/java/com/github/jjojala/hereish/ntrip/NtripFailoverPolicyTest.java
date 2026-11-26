@@ -72,6 +72,28 @@ public class NtripFailoverPolicyTest {
     }
 
     @Test
+    public void staleFixInterruptsRecoveryAndRetryDelayIsBounded() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        policy.connectionFailed(true, 0);
+        policy.streamReceived(0);
+        policy.observeFix(4, 0);
+        policy.observeFix(0, 100_000);
+        policy.observeFix(4, 100_001);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(4, 220_000));
+        assertEquals(NtripFailoverPolicy.Action.USE_PRIMARY, policy.observeFix(4, 220_001));
+
+        long now = 220_001;
+        for (long delay : new long[]{240_000, 480_000, 900_000, 900_000}) {
+            assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK,
+                    policy.connectionFailed(true, now));
+            policy.connectionFailed(true, now);
+            assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(0, now + delay - 1));
+            now += delay;
+            assertEquals(NtripFailoverPolicy.Action.USE_PRIMARY, policy.observeFix(0, now));
+        }
+    }
+
+    @Test
     public void noFallbackKeepsPrimaryAndQualityIsRankedNotNumeric() {
         NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2);
         policy.observeFix(0, 0);
