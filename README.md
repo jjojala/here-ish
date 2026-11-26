@@ -1,4 +1,4 @@
-# here-ish
+# Here-ish
 
 A Java Android starter app with a user-controlled foreground service. The service
 reads NMEA 0183 sentences from a pluggable `NmeaSource`; for now this is a
@@ -49,9 +49,9 @@ stop background apps to save battery, and **only the user can allow this**; the 
 screen shows the state and a button for the system dialog.
 
 1. Tap the battery warning on the main screen (or **Settings > System > Allow background running**) and accept (any Android 6+ device).
-2. Settings > Apps > here-ish > Battery: choose **Unrestricted** if offered.
+2. Settings > Apps > Here-ish > Battery: choose **Unrestricted** if offered.
 3. **Samsung (One UI):** Settings > Battery (Device care) > Background usage limits:
-   turn off *Put unused apps to sleep* and add here-ish to *Never sleeping apps*.
+   turn off *Put unused apps to sleep* and add Here-ish to *Never sleeping apps*.
 4. Other makers (Xiaomi, Huawei, OnePlus, ...) have similar "autostart" or "app
    launch" lists; see https://dontkillmyapp.com for the steps per device.
 5. Keep the app in the foreground notification; do not swipe it away from recents
@@ -87,7 +87,7 @@ app's private preferences without extra encryption.
 
 The service publishes each fix to Android as a mock `gps` location, so other
 apps on the tablet see it. One-time device setup: enable Developer options and
-choose here-ish under **Select mock location app** (the app has a shortcut
+choose Here-ish under **Select mock location app** (the app has a shortcut
 button), grant the location permission, then start the service. The app shows
 whether mock publishing is active. The foreground service type is now
 `location`.
@@ -120,7 +120,7 @@ APK is `app/build/outputs/apk/debug/app-debug.apk`; install it with
 the tablet. The debug APK is signed with the local Android debug key; a release
 APK requires your own signing configuration.
 
-Open here-ish and tap **Start service** to start it, then **Stop service** to
+Open Here-ish and tap **Start service** to start it, then **Stop service** to
 stop it. Android 13 and later request notification permission; if denied, the
 service can still run, but its notification may only appear in Android's
 foreground-service task manager. The placeholder uses the Android 14+
