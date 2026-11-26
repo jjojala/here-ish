@@ -6,10 +6,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.SSLSocket;
 
 /**
  * NTRIP (Rev1 and Rev2) client. Connects to a caster, passes the RTCM stream to
@@ -24,29 +28,64 @@ public final class NtripClient {
         void onStatus(State state, long bytesReceived, String detail);
     }
 
-    private static final int CONNECT_TIMEOUT_MS = 10_000;
+    private static final int CONNECT_TIMEOUT_MS = 30_000;
     private static final int READ_TIMEOUT_MS = 1_000;
-    private static final long IDLE_LIMIT_MS = 30_000;
+    private static final long IDLE_LIMIT_MS = 90_000;
     private static final long GGA_INTERVAL_MS = 10_000;
     private static final long MIN_BACKOFF_MS = 1_000;
     private static final long MAX_BACKOFF_MS = 30_000;
     // A session shorter than this doesn't count as healthy, so the backoff keeps growing.
     private static final long HEALTHY_SESSION_MS = 30_000;
+    private static final int MAX_LINE_BYTES = 8192;
+    private static final int MAX_HEADERS = 100;
+
+    interface Resolver {
+        InetSocketAddress resolve(String host, int port) throws IOException;
+    }
+
+    static final class Timing {
+        final int connectMs;
+        final int readMs;
+        final long idleMs;
+        final long minBackoffMs;
+        final long maxBackoffMs;
+
+        Timing(int connectMs, int readMs, long idleMs, long minBackoffMs, long maxBackoffMs) {
+            this.connectMs = connectMs;
+            this.readMs = readMs;
+            this.idleMs = idleMs;
+            this.minBackoffMs = minBackoffMs;
+            this.maxBackoffMs = maxBackoffMs;
+        }
+    }
 
     private final NtripConfig config;
     private final RtcmSink sink;
     private final StatusListener listener;
+    private final Timing timing;
+    private final Resolver resolver;
     private volatile String gga;
     private volatile boolean running;
     private volatile Socket socket;
     private Thread thread;
     private long total;
-    private long streamStartedAt; // 0 while no RTCM stream is being received
+    private long streamStartedAt; // 0 until the first stream bytes
+    private long lastDataAt;
 
     public NtripClient(NtripConfig config, RtcmSink sink, StatusListener listener) {
+        this(config, sink, listener,
+                new Timing(CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, IDLE_LIMIT_MS,
+                        MIN_BACKOFF_MS, MAX_BACKOFF_MS),
+                (host, port) -> new InetSocketAddress(InetAddress.getByName(host), port));
+    }
+
+    NtripClient(NtripConfig config, RtcmSink sink, StatusListener listener,
+                Timing timing, Resolver resolver) {
         this.config = config;
         this.sink = sink;
         this.listener = listener;
+        this.timing = timing;
+        this.resolver = resolver;
     }
 
     public synchronized void start() {
@@ -74,10 +113,11 @@ public final class NtripClient {
     }
 
     private void run() {
-        long backoff = MIN_BACKOFF_MS;
+        long backoff = timing.minBackoffMs;
         while (running) {
             notifyStatus(State.CONNECTING, null);
             streamStartedAt = 0;
+            lastDataAt = 0;
             try {
                 session();
             } catch (FatalException e) {
@@ -87,18 +127,21 @@ public final class NtripClient {
                 if (!running) {
                     break;
                 }
-                notifyStatus(State.WAITING, e.getMessage());
+                String category = e instanceof UnknownHostException ? "DNS failure: "
+                        : e instanceof IdleException ? "Idle stream: " : "Network failure: ";
+                notifyStatus(State.WAITING, category + e.getMessage());
             }
             if (streamStartedAt != 0
-                    && System.currentTimeMillis() - streamStartedAt >= HEALTHY_SESSION_MS) {
-                backoff = MIN_BACKOFF_MS;
+                    && elapsedMs() - streamStartedAt >= HEALTHY_SESSION_MS
+                    && elapsedMs() - lastDataAt < timing.idleMs) {
+                backoff = timing.minBackoffMs;
             }
             try {
                 Thread.sleep(backoff);
             } catch (InterruptedException e) {
                 break;
             }
-            backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+            backoff = Math.min(backoff * 2, timing.maxBackoffMs);
         }
         notifyStatus(State.STOPPED, null);
     }
@@ -108,29 +151,42 @@ public final class NtripClient {
         Socket s = new Socket();
         socket = s;
         try {
-            s.connect(new java.net.InetSocketAddress(config.host, config.port), CONNECT_TIMEOUT_MS);
+            s.connect(resolver.resolve(config.host, config.port), timing.connectMs);
+            s.setSoTimeout(timing.readMs);
             if (config.tls) {
                 s = ((SSLSocketFactory) SSLSocketFactory.getDefault())
                         .createSocket(s, config.host, config.port, true);
                 socket = s;
+                s.setSoTimeout(timing.connectMs);
+                ((SSLSocket) s).startHandshake();
             }
-            s.setSoTimeout(READ_TIMEOUT_MS);
+            s.setSoTimeout(timing.readMs);
             OutputStream out = s.getOutputStream();
             InputStream in = s.getInputStream();
             out.write(request().getBytes(StandardCharsets.ISO_8859_1));
             out.flush();
 
-            String status = readLine(in);
+            long deadline = elapsedMs() + timing.connectMs;
+            String status = readLine(in, deadline);
             boolean sourcetable = status.startsWith("SOURCETABLE");
-            if (status.contains(" 401") || status.contains(" 403")) {
+            String[] parts = status.split(" ", 3);
+            String code = parts.length > 1 ? parts[1] : "";
+            if ("401".equals(code) || "403".equals(code)) {
                 throw new FatalException("Caster rejected the credentials: " + status);
             }
-            if (!sourcetable && !status.startsWith("ICY 200") && !status.contains(" 200")) {
+            if ("404".equals(code) || "410".equals(code)) {
+                throw new FatalException("Mountpoint " + config.mountpoint
+                        + " is not available: " + status);
+            }
+            if (!sourcetable && !(status.startsWith("ICY ") || status.startsWith("HTTP/"))
+                    || (!sourcetable && !"200".equals(code))) {
                 throw new IOException("Unexpected caster response: " + status);
             }
             if (status.startsWith("HTTP/")) {
                 String header;
-                while (!(header = readLine(in)).isEmpty()) {
+                int headers = 0;
+                while (!(header = readLine(in, deadline)).isEmpty()) {
+                    if (++headers > MAX_HEADERS) throw new IOException("Too many caster headers");
                     if (header.toLowerCase(Locale.ROOT).startsWith("content-type:")
                             && header.toLowerCase(Locale.ROOT).contains("sourcetable")) {
                         sourcetable = true;
@@ -143,7 +199,6 @@ public final class NtripClient {
                         + " is not available (caster sent its sourcetable)");
             }
             notifyStatus(State.CONNECTED, null);
-            streamStartedAt = System.currentTimeMillis();
             stream(in, out);
             return;
         } finally {
@@ -153,10 +208,10 @@ public final class NtripClient {
 
     private void stream(InputStream in, OutputStream out) throws IOException {
         byte[] buffer = new byte[4096];
-        long lastData = System.currentTimeMillis();
+        long lastData = elapsedMs();
         long lastGga = 0;
         while (running) {
-            long now = System.currentTimeMillis();
+            long now = elapsedMs();
             String position = gga;
             if (position != null && now - lastGga >= GGA_INTERVAL_MS) {
                 out.write((position + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
@@ -167,15 +222,18 @@ public final class NtripClient {
             try {
                 n = in.read(buffer);
             } catch (SocketTimeoutException e) {
-                if (now - lastData > IDLE_LIMIT_MS) {
-                    throw new IOException("No data from caster for " + IDLE_LIMIT_MS / 1000 + " s");
+                if (elapsedMs() - lastData >= timing.idleMs) {
+                    throw new IdleException("No data from caster for " + timing.idleMs / 1000 + " s");
                 }
                 continue;
             }
             if (n < 0) {
                 throw new IOException("Caster closed the connection");
             }
-            lastData = now;
+            if (n == 0) continue;
+            lastData = elapsedMs();
+            lastDataAt = lastData;
+            if (streamStartedAt == 0) streamStartedAt = lastData;
             total += n;
             sink.onRtcm(buffer, n);
             notifyStatus(State.CONNECTED, null);
@@ -217,17 +275,16 @@ public final class NtripClient {
         return sb.toString();
     }
 
-    private String readLine(InputStream in) throws IOException {
+    private String readLine(InputStream in, long deadline) throws IOException {
         ByteArrayOutputStream line = new ByteArrayOutputStream();
-        long deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
         while (true) {
+            if (elapsedMs() >= deadline || !running) {
+                throw new IOException("Timed out waiting for the caster response");
+            }
             int c;
             try {
                 c = in.read();
             } catch (SocketTimeoutException e) {
-                if (System.currentTimeMillis() > deadline || !running) {
-                    throw new IOException("Timed out waiting for the caster response");
-                }
                 continue;
             }
             if (c < 0) {
@@ -238,6 +295,7 @@ public final class NtripClient {
             }
             if (c != '\r') {
                 line.write(c);
+                if (line.size() > MAX_LINE_BYTES) throw new IOException("Caster response line too long");
             }
         }
         return new String(line.toByteArray(), StandardCharsets.ISO_8859_1);
@@ -245,6 +303,10 @@ public final class NtripClient {
 
     private void notifyStatus(State state, String detail) {
         listener.onStatus(state, total, detail);
+    }
+
+    private static long elapsedMs() {
+        return System.nanoTime() / 1_000_000;
     }
 
     private static void closeQuietly(Socket s) {
@@ -259,6 +321,12 @@ public final class NtripClient {
 
     private static final class FatalException extends IOException {
         FatalException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class IdleException extends IOException {
+        IdleException(String message) {
             super(message);
         }
     }

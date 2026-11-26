@@ -1,18 +1,29 @@
 package com.github.jjojala.hereish.ntrip;
 
-/** Stateless decision helper for switching between primary and fallback NTRIP casters. */
+/** Decision helper for switching between primary and fallback NTRIP casters. */
 public final class NtripFailoverPolicy {
     public enum Source { PRIMARY, FALLBACK }
     public enum Action { NONE, USE_FALLBACK, USE_PRIMARY }
+
+    private static final long MIN_RETRY_MS = 120_000;
+    private static final long MAX_RETRY_MS = 900_000;
+    private static final int TRANSIENT_FAILURE_LIMIT = 3;
 
     private final boolean fallbackAvailable;
     private final long poorTimeoutMs;
     private final long recoveryStableMs;
     private final int minimumQuality;
-
     private Source source = Source.PRIMARY;
-    private long poorSinceMs;
-    private long recoverySinceMs;
+    private long poorSinceMs = -1;
+    private long recoverySinceMs = -1;
+    private long retryAtMs;
+    private long retryDelayMs = MIN_RETRY_MS;
+    private int transientFailures;
+    private int fallbackFailures;
+    private boolean streamAvailable;
+    private long streamSinceMs = -1;
+    private boolean fallbackFailed;
+    private boolean primaryTrial;
 
     public NtripFailoverPolicy(boolean fallbackAvailable, long poorTimeoutMs,
                                long recoveryStableMs, int minimumQuality) {
@@ -26,72 +37,91 @@ public final class NtripFailoverPolicy {
         return source;
     }
 
-    /** Observe a GGA fix; quality 0 means no fix or stale/missing fix. */
+    /** Observe a GGA quality; 0 means no fix or a stale/missing fix. */
     public Action observeFix(int quality, long nowMs) {
-        if (quality >= minimumQuality) {
-            poorSinceMs = 0;
-            if (source == Source.FALLBACK) {
-                if (recoverySinceMs == 0) {
-                    recoverySinceMs = nowMs;
-                } else if (nowMs - recoverySinceMs >= recoveryStableMs) {
-                    source = Source.PRIMARY;
-                    recoverySinceMs = 0;
-                    return Action.USE_PRIMARY;
-                }
+        boolean acceptable = qualityRank(quality) >= minimumQuality && streamAvailable;
+        if (source == Source.FALLBACK) {
+            if (acceptable) {
+                if (recoverySinceMs < 0) recoverySinceMs = nowMs;
+            } else {
+                recoverySinceMs = -1;
+            }
+            if (nowMs >= retryAtMs && (fallbackFailed
+                    || (recoverySinceMs >= 0
+                    && nowMs - recoverySinceMs >= recoveryStableMs))) {
+                source = Source.PRIMARY;
+                primaryTrial = true;
+                streamAvailable = false;
+                poorSinceMs = nowMs;
+                recoverySinceMs = -1;
+                transientFailures = 0;
+                return Action.USE_PRIMARY;
             }
             return Action.NONE;
         }
 
-        recoverySinceMs = 0;
+        if (acceptable) {
+            poorSinceMs = -1;
+            if (primaryTrial) {
+                if (recoverySinceMs < 0) recoverySinceMs = nowMs;
+                if (nowMs - recoverySinceMs >= recoveryStableMs) {
+                    primaryTrial = false;
+                    retryDelayMs = MIN_RETRY_MS;
+                }
+            }
+        } else {
+            recoverySinceMs = -1;
+            if (poorSinceMs < 0) poorSinceMs = nowMs;
+            if (fallbackAvailable && nowMs - poorSinceMs >= poorTimeoutMs) {
+                return switchToFallback(nowMs);
+            }
+        }
+        return Action.NONE;
+    }
+
+    /** Called after receiving actual stream bytes, not just HTTP headers. */
+    public void streamReceived(long nowMs) {
+        if (!streamAvailable) streamSinceMs = nowMs;
+        streamAvailable = true;
+        if (nowMs - streamSinceMs >= 60_000) transientFailures = 0;
+        if (nowMs - streamSinceMs >= 60_000) fallbackFailures = 0;
+        fallbackFailed = false;
+    }
+
+    public Action connectionFailed(boolean fatal, long nowMs) {
+        streamAvailable = false;
+        streamSinceMs = -1;
+        recoverySinceMs = -1;
         if (source == Source.FALLBACK) {
+            if (fatal || ++fallbackFailures >= TRANSIENT_FAILURE_LIMIT) fallbackFailed = true;
             return Action.NONE;
         }
-        if (!fallbackAvailable) {
-            return Action.NONE;
-        }
-        if (poorSinceMs == 0) {
-            poorSinceMs = nowMs;
-        } else if (nowMs - poorSinceMs >= poorTimeoutMs) {
-            source = Source.FALLBACK;
-            poorSinceMs = 0;
-            return Action.USE_FALLBACK;
+        if (fallbackAvailable && (fatal || ++transientFailures >= TRANSIENT_FAILURE_LIMIT)) {
+            return switchToFallback(nowMs);
         }
         return Action.NONE;
     }
 
-    public Action connectionFailed(long nowMs) {
-        if (source == Source.PRIMARY && fallbackAvailable) {
-            source = Source.FALLBACK;
-            poorSinceMs = 0;
-            return Action.USE_FALLBACK;
-        }
-        return Action.NONE;
-    }
-
-    public void useFallback() {
+    private Action switchToFallback(long nowMs) {
         source = Source.FALLBACK;
-        poorSinceMs = 0;
-        recoverySinceMs = 0;
-    }
-
-    public void reset() {
-        source = Source.PRIMARY;
-        poorSinceMs = 0;
-        recoverySinceMs = 0;
+        streamAvailable = false;
+        fallbackFailed = false;
+        fallbackFailures = 0;
+        primaryTrial = false;
+        poorSinceMs = -1;
+        recoverySinceMs = -1;
+        retryAtMs = nowMs + retryDelayMs;
+        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS);
+        return Action.USE_FALLBACK;
     }
 
     public static int qualityRank(int quality) {
         switch (quality) {
-            case 4:
-                return 4;
-            case 5:
-                return 3;
-            case 2:
-                return 2;
-            case 1:
-                return 1;
-            default:
-                return 0;
+            case 4: return 4;
+            case 5: return 3;
+            case 2: return 2;
+            case 1: return 1;
+            default: return 0;
         }
     }
 }
