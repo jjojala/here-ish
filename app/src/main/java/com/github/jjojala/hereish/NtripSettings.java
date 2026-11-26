@@ -6,14 +6,16 @@ import android.content.SharedPreferences;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.MountpointHealth;
 
-/** NTRIP settings in the app's private preferences (not encrypted). */
+/** NTRIP settings in app-private preferences, with Keystore-encrypted credentials. */
 final class NtripSettings {
     private static final String FILE = "ntrip";
 
     private final SharedPreferences prefs;
+    private final CredentialStore credentials;
 
     NtripSettings(Context context) {
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        credentials = new CredentialStore(prefs);
     }
 
     boolean isEnabled() {
@@ -25,26 +27,24 @@ final class NtripSettings {
     }
 
     NtripConfig load() {
+        String[] secret = credentials.load("");
         return new NtripConfig(
                 prefs.getString("host", ""),
                 prefs.getInt("port", 2101),
                 prefs.getString("mountpoint", ""),
-                prefs.getString("user", ""),
-                prefs.getString("password", ""),
+                secret[0],
+                secret[1],
                 prefs.getBoolean("tls", false));
     }
 
     void save(boolean enabled, boolean sendPosition, NtripConfig c) {
-        prefs.edit()
+        credentials.save("", c.user, c.password, prefs.edit()
                 .putBoolean("enabled", enabled)
                 .putBoolean("send_gga", sendPosition)
                 .putString("host", c.host)
                 .putInt("port", c.port)
                 .putString("mountpoint", c.mountpoint)
-                .putString("user", c.user)
-                .putString("password", c.password)
-                .putBoolean("tls", c.tls)
-                .apply();
+                .putBoolean("tls", c.tls));
     }
 
     boolean isFallbackEnabled() {
@@ -52,12 +52,13 @@ final class NtripSettings {
     }
 
     NtripConfig loadFallback() {
+        String[] secret = credentials.load("fallback_");
         return new NtripConfig(
                 prefs.getString("fallback_host", ""),
                 prefs.getInt("fallback_port", 2101),
                 prefs.getString("fallback_mountpoint", ""),
-                prefs.getString("fallback_user", ""),
-                prefs.getString("fallback_password", ""),
+                secret[0],
+                secret[1],
                 prefs.getBoolean("fallback_tls", false));
     }
 
@@ -81,16 +82,13 @@ final class NtripSettings {
     }
 
     void saveFallback(boolean enabled, boolean sendPosition, NtripConfig c) {
-        prefs.edit()
+        credentials.save("fallback_", c.user, c.password, prefs.edit()
                 .putBoolean("fallback_enabled", enabled)
                 .putBoolean("fallback_send_gga", sendPosition)
                 .putString("fallback_host", c.host)
                 .putInt("fallback_port", c.port)
                 .putString("fallback_mountpoint", c.mountpoint)
-                .putString("fallback_user", c.user)
-                .putString("fallback_password", c.password)
-                .putBoolean("fallback_tls", c.tls)
-                .apply();
+                .putBoolean("fallback_tls", c.tls));
     }
 
     void saveSourcetable(String casterKey, String sourcetable) {

@@ -111,10 +111,40 @@ public class NtripClientTest {
     @Test
     public void rejectedCredentialsFailWithoutRetrying() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
-            new Thread(() -> serve(server, "HTTP/1.1 401 Unauthorized\r\n\r\n", new byte[0],
+            new Thread(() -> serve(server, "HTTP/1.1 401 pass\r\n\r\n", new byte[0],
                     new ByteArrayOutputStream())).start();
             startClient(server.getLocalPort(), "MOUNT");
             assertState(NtripClient.State.FAILED);
+            String detail = details.poll(1, TimeUnit.SECONDS);
+            assertEquals("Caster rejected credentials (HTTP 401). Check the user and password in settings.",
+                    detail);
+        }
+    }
+
+    @Test
+    public void unexpectedCasterResponseDoesNotAppearInStatus() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            new Thread(() -> serve(server, "HTTP/1.1 500 pass\r\n\r\n", new byte[0],
+                    new ByteArrayOutputStream())).start();
+            startClient(server.getLocalPort(), "MOUNT");
+            assertState(NtripClient.State.WAITING);
+            assertEquals("Network failure: check connection and TLS settings",
+                    details.poll(1, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    public void sourcetableRejectsCredentialsWithoutEchoingResponse() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            new Thread(() -> serve(server, "HTTP/1.1 403 pass\r\n\r\n", new byte[0],
+                    new ByteArrayOutputStream())).start();
+            try {
+                SourcetableFetcher.fetch(new NtripConfig(
+                        "127.0.0.1", server.getLocalPort(), "", "user", "pass", false));
+                throw new AssertionError("Expected authentication failure");
+            } catch (SourcetableFetcher.AuthenticationException e) {
+                assertEquals("Caster rejected credentials", e.getMessage());
+            }
         }
     }
 
@@ -247,7 +277,10 @@ public class NtripClientTest {
                         received.write(data, 0, length);
                     }
                 },
-                (state, bytes, detail) -> states.add(state));
+                (state, bytes, detail) -> {
+                    if (detail != null) details.add(detail);
+                    states.add(state);
+                });
         client.start();
     }
 

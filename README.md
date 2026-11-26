@@ -127,8 +127,36 @@ The JVM tests exercise delayed responses and intermittent data, dropped
 connections, temporary DNS errors and silent streams using local casters.
 For field acceptance, repeat with real mobile connectivity or a network
 emulator configured for long RTT and packet loss, and record recovery times,
-caster credentials, device and receiver details. The local tests do not replace
+caster identity (not credentials), device and receiver details. The local tests do not replace
 that network or real-device validation.
+
+### Credential and privacy review
+
+Primary and fallback usernames and passwords are stored independently, encrypted
+with AES-GCM using an app-specific Android Keystore key. Existing plaintext
+credentials are migrated when each profile is first loaded or saved. Other
+settings remain plaintext in app-private storage, including caster addresses,
+cached sourcetables, receiver details and the last reference position. Clearing
+app data or uninstalling removes the settings and key; credentials must be
+entered again. A compromised app process or device can still expose credentials,
+and deletion cannot guarantee erasure from underlying flash storage.
+
+Android backup is disabled, with explicit cloud and device-transfer exclusions
+for app data. Settings are blocked from screenshots, screen recording and recent
+app previews; password fields are masked and excluded from saved view state.
+Avoid including credentials in field notes, screenshots or diagnostic reports.
+
+Use TLS whenever the caster supports it: certificate and hostname are verified.
+Without TLS, NTRIP Basic authentication sends credentials in reversible plaintext
+over the network, and GGA position and corrections are also exposed. Enabling
+GGA sends the rover position to the selected caster; disable it if not required.
+
+The app uses location and foreground-service location permissions for GNSS and
+mock locations, Bluetooth permissions for paired receivers, internet for TCP and
+NTRIP, notifications for the foreground service, and wake/battery-optimization
+permissions to keep it running. Mock location must be selected by the user in
+Android developer settings. The launcher is exported; settings and the service
+are not. Review these permissions and device access before field deployment.
 
 ### Receiver recovery and fix loss
 

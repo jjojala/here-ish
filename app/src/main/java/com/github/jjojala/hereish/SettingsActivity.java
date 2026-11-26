@@ -19,6 +19,7 @@ import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
@@ -26,6 +27,7 @@ import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.Mountpoint;
@@ -78,6 +80,7 @@ public class SettingsActivity extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_settings);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(true);
@@ -150,6 +153,13 @@ public class SettingsActivity extends Activity {
         ntripFallbackMountpoint.setText(fallback.mountpoint);
         ntripFallbackUser.setText(fallback.user);
         ntripFallbackPassword.setText(fallback.password);
+        String[] retainedPasswords = (String[]) getLastNonConfigurationInstance();
+        if (retainedPasswords != null) {
+            ntripPassword.setText(retainedPasswords[0]);
+            ntripFallbackPassword.setText(retainedPasswords[1]);
+        } else if (savedInstanceState != null) {
+            Toast.makeText(this, R.string.ntrip_passwords_reloaded, Toast.LENGTH_LONG).show();
+        }
         loadCachedFallbackMountpoints();
         ntripPoorFixTimeout.setText(String.valueOf(
                 ntripSettings.poorFixTimeoutMs() / 1000));
@@ -165,6 +175,12 @@ public class SettingsActivity extends Activity {
         } else {
             loadDevices(settings.bluetoothAddress());
         }
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return new String[]{ntripPassword.getText().toString(),
+                ntripFallbackPassword.getText().toString()};
     }
 
     @Override
@@ -268,8 +284,8 @@ public class SettingsActivity extends Activity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    ntripFallbackMountpointStatus.setText(getString(
-                            R.string.ntrip_mountpoints_failed) + ": " + e.getMessage());
+                    ntripFallbackMountpointStatus.setText(e instanceof SourcetableFetcher.AuthenticationException
+                            ? R.string.ntrip_credentials_rejected : R.string.ntrip_mountpoints_failed);
                     ntripFallbackMountpoints.setEnabled(true);
                 });
             }
@@ -302,8 +318,8 @@ public class SettingsActivity extends Activity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    ntripMountpointStatus.setText(getString(
-                            R.string.ntrip_mountpoints_failed) + ": " + e.getMessage());
+                    ntripMountpointStatus.setText(e instanceof SourcetableFetcher.AuthenticationException
+                            ? R.string.ntrip_credentials_rejected : R.string.ntrip_mountpoints_failed);
                     ntripMountpoints.setEnabled(true);
                 });
             }
