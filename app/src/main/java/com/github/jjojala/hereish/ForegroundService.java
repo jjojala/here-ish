@@ -345,12 +345,12 @@ public class ForegroundService extends Service {
         GnssSettings gnss = new GnssSettings(this);
         switch (gnss.source()) {
             case GnssSettings.TCP:
-                return () -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort());
+                return attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt);
             case GnssSettings.BLUETOOTH:
-                return () -> BluetoothSppTransport.open(
-                        gnss.bluetoothAddress(), gnss.bluetoothSecure());
+                return attempt -> BluetoothSppTransport.open(
+                        gnss.bluetoothAddress(), gnss.bluetoothSecure(), attempt);
             default:
-                return SimulatedTransport::new;
+                return attempt -> new SimulatedTransport();
         }
     }
 

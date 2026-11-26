@@ -1,6 +1,7 @@
 package com.github.jjojala.hereish.nmea;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -13,7 +14,36 @@ import java.nio.charset.StandardCharsets;
  */
 public final class StreamNmeaSource implements NmeaSource {
     public interface TransportFactory {
-        GnssTransport open() throws IOException;
+        GnssTransport open(ConnectionAttempt attempt) throws IOException;
+    }
+
+    /** Allows stop() to close a socket even while its connect call is blocked. */
+    public static final class ConnectionAttempt {
+        private Closeable pending;
+        private boolean cancelled;
+
+        public synchronized void register(Closeable closeable) throws IOException {
+            if (cancelled) {
+                closeable.close();
+                throw new IOException("Connection cancelled");
+            }
+            pending = closeable;
+        }
+
+        public synchronized boolean isCancelled() {
+            return cancelled;
+        }
+
+        synchronized void cancel() {
+            cancelled = true;
+            if (pending != null) {
+                try {
+                    pending.close();
+                } catch (IOException ignored) {
+                    // already closed
+                }
+            }
+        }
     }
 
     public interface StatusListener {
@@ -35,6 +65,7 @@ public final class StreamNmeaSource implements NmeaSource {
     private volatile boolean running;
     private volatile GnssTransport transport;
     private volatile OutputStream out;
+    private ConnectionAttempt attempt;
     private Thread thread;
     private Thread watchdog;
 
@@ -52,7 +83,7 @@ public final class StreamNmeaSource implements NmeaSource {
         this.status = status;
         this.minBackoffMs = minBackoffMs;
         this.stallTimeoutMs = stallTimeoutMs;
-        this.data = new Freshness(System::currentTimeMillis, stallTimeoutMs);
+        this.data = new Freshness(() -> System.nanoTime() / 1_000_000, stallTimeoutMs);
     }
 
     @Override
@@ -72,13 +103,15 @@ public final class StreamNmeaSource implements NmeaSource {
     @Override
     public synchronized void stop() {
         running = false;
+        if (thread != null) {
+            thread.interrupt();
+        }
+        if (attempt != null) {
+            attempt.cancel();
+        }
         GnssTransport t = transport;
         if (t != null) {
             t.close();
-        }
-        if (thread != null) {
-            thread.interrupt();
-            thread = null;
         }
         if (watchdog != null) {
             watchdog.interrupt();
@@ -95,11 +128,15 @@ public final class StreamNmeaSource implements NmeaSource {
             } catch (InterruptedException e) {
                 return;
             }
-            GnssTransport t = transport;
-            if (t != null && data.isStale()) {
+            GnssTransport t;
+            synchronized (this) {
+                t = transport;
+                if (!running || t == null || !data.isStale()) {
+                    continue;
+                }
                 stalled = true;
-                t.close();
             }
+            t.close();
         }
     }
 
@@ -133,24 +170,36 @@ public final class StreamNmeaSource implements NmeaSource {
         while (running) {
             status.onStatus("Connecting");
             long connectedAt = 0;
+            boolean receivedData = false;
             String problem = null;
             try {
-                GnssTransport t = factory.open();
-                transport = t;
-                out = t.output();
-                if (!running) {
-                    t.close();
-                    break;
+                ConnectionAttempt current = new ConnectionAttempt();
+                synchronized (this) {
+                    if (!running) {
+                        break;
+                    }
+                    attempt = current;
+                    stalled = false;
+                }
+                GnssTransport t = factory.open(current);
+                synchronized (this) {
+                    if (!running) {
+                        t.close();
+                        break;
+                    }
+                    stalled = false;
+                    data.touch(); // grace period for the first data
+                    transport = t;
+                    out = t.output();
                 }
                 status.onStatus("Connected");
-                connectedAt = System.currentTimeMillis();
-                stalled = false;
-                data.touch(); // grace period for the first data
+                connectedAt = System.nanoTime();
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(t.input(), StandardCharsets.ISO_8859_1));
                 String line;
                 while (running && (line = reader.readLine()) != null) {
                     data.touch();
+                    receivedData = true;
                     String sentence = sentenceIn(line);
                     if (sentence != null) {
                         listener.onSentence(sentence);
@@ -163,10 +212,14 @@ public final class StreamNmeaSource implements NmeaSource {
                 if (stalled) {
                     problem = "No data for " + stallTimeoutMs / 1000.0 + " s";
                 }
-                data.reset();
-                out = null;
-                GnssTransport t = transport;
-                transport = null;
+                GnssTransport t;
+                synchronized (this) {
+                    data.reset();
+                    out = null;
+                    t = transport;
+                    transport = null;
+                    attempt = null;
+                }
                 if (t != null) {
                     t.close();
                 }
@@ -175,7 +228,8 @@ public final class StreamNmeaSource implements NmeaSource {
                 break;
             }
             status.onStatus("Disconnected: " + problem);
-            if (connectedAt != 0 && System.currentTimeMillis() - connectedAt >= HEALTHY_MS) {
+            if (receivedData && connectedAt != 0
+                    && System.nanoTime() - connectedAt >= HEALTHY_MS * 1_000_000) {
                 backoff = minBackoffMs;
             }
             try {
@@ -183,8 +237,15 @@ public final class StreamNmeaSource implements NmeaSource {
             } catch (InterruptedException e) {
                 break;
             }
-            backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+            backoff = nextBackoff(backoff);
         }
         status.onStatus("Stopped");
+        synchronized (this) {
+            thread = null;
+        }
+    }
+
+    static long nextBackoff(long backoff) {
+        return backoff >= MAX_BACKOFF_MS / 2 ? MAX_BACKOFF_MS : backoff * 2;
     }
 }
