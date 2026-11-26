@@ -11,6 +11,19 @@ This app therefore tends to be particularly usefull for orienteering mappers, wi
 See [ARCHITECTURE.MD](ARCHITECTURE.MD) for the component and key-class views,
 runtime data flows and architectural constraints.
 
+## License
+
+Here-ish is free software, licensed under the **GNU General Public License,
+version 3 or (at your option) any later version** (`GPL-3.0-or-later`).
+You may redistribute and modify it under those terms. It is distributed
+without any warranty, including the implied warranties of merchantability
+or fitness for a particular purpose. See [LICENSE](LICENSE) for the full terms.
+
+When distributing an APK, provide the corresponding source and necessary
+build files under the GPL. Release tags should identify the source matching
+each distributed build. The app's Info dialogs also display the license,
+warranty notice and source repository address.
+
 ## Key Features
 
 * Classic Bluetooth SPP/RFCOM support. The device needs to paired before conenction. Bluetooth Low Enervy (BLE) is not supported.

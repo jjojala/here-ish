@@ -219,7 +219,8 @@ public class MainActivity extends Activity {
                 .setTitle(R.string.app_name)
                 .setIcon(R.drawable.ic_launcher)
                 .setMessage(AppInfo.descriptionWithVersion(
-                        getString(R.string.description), BuildConfig.VERSION_NAME))
+                        getString(R.string.description), BuildConfig.VERSION_NAME,
+                        getString(R.string.license_notice)))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
