@@ -13,8 +13,8 @@ android {
         applicationId 'com.github.jjojala.hereish'
         minSdk 24
         targetSdk 35
-        versionCode((project.findProperty('app.versionCode') ?: '1') as Integer)
-        versionName project.findProperty('app.versionName') ?: '0.2.0'
+        versionCode((project.findProperty('app.versionCode') ?: '2') as Integer)
+        versionName project.findProperty('app.versionName') ?: '0.3.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 

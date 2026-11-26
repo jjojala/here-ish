@@ -32,8 +32,12 @@ final class BluetoothSppTransport implements GnssTransport {
     static BluetoothSppTransport open(String address, boolean secure,
                                       StreamNmeaSource.ConnectionAttempt attempt) throws IOException {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter == null || !adapter.isEnabled()) {
-            throw new IOException("Bluetooth is off");
+        try {
+            if (adapter == null || !adapter.isEnabled()) {
+                throw new IOException("Bluetooth is off");
+            }
+        } catch (SecurityException e) {
+            throw new IOException("Bluetooth device unavailable: " + e.getMessage(), e);
         }
         BluetoothDevice device;
         try {
@@ -84,11 +88,11 @@ final class BluetoothSppTransport implements GnssTransport {
     /** Returns the device's SPP-prefixed service UUID, fetching fresh SDP records if none are cached. */
     @SuppressLint("MissingPermission")
     private static UUID findAdvertisedSppUuid(BluetoothDevice device) {
-        UUID found = sppUuidOf(device.getUuids());
-        if (found != null) {
-            return found;
-        }
         try {
+            UUID found = sppUuidOf(device.getUuids());
+            if (found != null) {
+                return found;
+            }
             if (!device.fetchUuidsWithSdp()) {
                 return null;
             }

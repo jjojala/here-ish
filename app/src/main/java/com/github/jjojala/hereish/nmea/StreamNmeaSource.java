@@ -68,6 +68,7 @@ public final class StreamNmeaSource implements NmeaSource {
     private ConnectionAttempt attempt;
     private Thread thread;
     private Thread watchdog;
+    private Listener pendingStart;
 
     public StreamNmeaSource(TransportFactory factory, StatusListener status) {
         this(factory, status, MIN_BACKOFF_MS, STALL_TIMEOUT_MS);
@@ -89,6 +90,9 @@ public final class StreamNmeaSource implements NmeaSource {
     @Override
     public synchronized void start(Listener listener) {
         if (thread != null) {
+            if (!running) {
+                pendingStart = listener;
+            }
             return;
         }
         running = true;
@@ -103,6 +107,7 @@ public final class StreamNmeaSource implements NmeaSource {
     @Override
     public synchronized void stop() {
         running = false;
+        pendingStart = null;
         if (thread != null) {
             thread.interrupt();
         }
@@ -171,6 +176,7 @@ public final class StreamNmeaSource implements NmeaSource {
             status.onStatus("Connecting");
             long connectedAt = 0;
             boolean receivedData = false;
+            boolean healthy = false;
             String problem = null;
             try {
                 ConnectionAttempt current = new ConnectionAttempt();
@@ -214,6 +220,8 @@ public final class StreamNmeaSource implements NmeaSource {
                 }
                 GnssTransport t;
                 synchronized (this) {
+                    healthy = receivedData && connectedAt != 0 && !data.isStale()
+                            && System.nanoTime() - connectedAt >= HEALTHY_MS * 1_000_000;
                     data.reset();
                     out = null;
                     t = transport;
@@ -228,8 +236,7 @@ public final class StreamNmeaSource implements NmeaSource {
                 break;
             }
             status.onStatus("Disconnected: " + problem);
-            if (receivedData && connectedAt != 0
-                    && System.nanoTime() - connectedAt >= HEALTHY_MS * 1_000_000) {
+            if (healthy) {
                 backoff = minBackoffMs;
             }
             try {
@@ -242,6 +249,11 @@ public final class StreamNmeaSource implements NmeaSource {
         status.onStatus("Stopped");
         synchronized (this) {
             thread = null;
+            if (pendingStart != null) {
+                Listener listenerToStart = pendingStart;
+                pendingStart = null;
+                start(listenerToStart);
+            }
         }
     }
 

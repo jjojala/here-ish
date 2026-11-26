@@ -94,6 +94,54 @@ available. Otherwise, horizontal accuracy is estimated as HDOP × 3 m, bounded t
 omitted when unavailable and on Android versions before API 26. These fallback
 values are estimates, not survey-grade uncertainty measurements.
 
+### Receiver recovery and fix loss
+
+The receiver retries after 1, 2, 4, 8, then at most 15 seconds. The delay
+resets after a connection has lasted at least 10 seconds and its most recent
+data line is no more than 10 seconds old. Stopping
+the service cancels backoff and closes the connecting or connected socket. TCP
+socket connection attempts time out after 10 seconds; system DNS resolution
+may take longer and cannot be interrupted by closing the socket.
+
+A connection with no complete data line for more than 10 seconds is closed by a
+watchdog checked every 2.5 seconds, then retried with the same backoff. Under
+normal scheduling this means closing within 12.5 seconds and starting another
+attempt within 27.5 seconds; connecting itself takes additional time. A valid
+fix older than 5 seconds is stale: the next one-second check disables the mock
+provider and changes the notification to no fix. The last displayed position is
+marked stale. If sound alerts are enabled (the default), a loss after a fix
+sounds an alarm immediately at that check and every 10 seconds until recovery.
+System scheduling, battery restrictions, alarm volume and device audio policy
+can affect these timings and audibility.
+
+### Real-device recovery and soak test
+
+Record the app version, tablet and Android version, receiver and firmware,
+transport, audio settings, timestamps, observed delays, and pass/fail for each
+step. Select Here-ish as the mock location app and use a separate location app
+to observe updates. Keep the service running for **at least 30 minutes**; repeat
+the following cycles throughout the run for Bluetooth SPP and TCP, including
+both abrupt link loss and a connected but silent receiver (e.g. stop NMEA
+output without closing the TCP socket). Restore the link after each outage.
+
+1. Establish a valid fix and confirm mock updates and receiver status.
+2. Stop data for over 6 seconds. Confirm stale/no-fix indication, disabled mock
+   provider, no new mock positions, and audible loss alarm if enabled. Confirm
+   the alarm repeats after 10 seconds and does not sound before the first fix.
+3. For a silent connection, verify disconnect within 12.5 seconds and a new
+   connection attempt within another 15 seconds, allowing for scheduling and
+   connection setup. Restore data and confirm fresh fixes and mock updates resume
+   without restarting the service.
+4. Repeat with short and long outages, failed connection attempts, and a
+   receiver reporting no fix while still sending NMEA. Confirm the backoff caps
+   at 15 seconds and the alarm stops after fix recovery.
+5. Stop the service during backoff and during a connection attempt; verify no
+   further attempts or alerts. Restart it and confirm recovery.
+6. Run the simulated receiver, stop and restart the service, and verify fixes
+   resume. Run `connectedDebugAndroidTest` for the automated simulated and
+   silent-TCP service checks. Record actual elapsed time and results; this
+   procedure is a test plan, not evidence that a soak has been performed.
+
 For field verification, select Here-ish as the mock location app, connect a receiver,
 and open a survey app such as OpenOrienteering Mapper. Compare the visible location
 uncertainty ring with the receiver's reported horizontal accuracy for GNSS, DGNSS,
