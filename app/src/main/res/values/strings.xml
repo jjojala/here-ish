@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">here-ish</string>
+    <string name="app_name">Here-ish</string>
     <string name="description">Runs an NMEA GNSS receiver and publishes Android mock locations. Source and NTRIP settings are available from Settings.</string>
     <string name="start_service">Start service</string>
     <string name="stop_service">Stop service</string>
@@ -32,7 +32,7 @@
     <string name="info">Info</string>
     <string name="fix_format">%1$s\nLat %2$.8f, Lon %3$.8f\nSatellites in fix %4$d, %5$s\nHDOP %6$s, hAcc %7$s, vAcc %8$s</string>
     <string name="mock_active">Publishing mock locations</string>
-    <string name="mock_inactive">Mock location is off. Select here-ish as the mock location app in Developer options, then restart the service.</string>
+    <string name="mock_inactive">Mock location is off. Select Here-ish as the mock location app in Developer options, then restart the service.</string>
     <string name="location_permission_needed">Location permission is required to run the service.</string>
     <string name="bluetooth_permission_needed">Bluetooth permission is required to connect to the receiver.</string>
     <string name="developer_options">Open Developer options</string>
