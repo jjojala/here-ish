@@ -38,6 +38,48 @@ an APK.
 
 Open a release PR and merge it only after CI and field testing pass.
 
+### Example workflow
+
+1. On `main`, where the fallback version is `0.5.2`, create a feature branch:
+
+   ```bash
+   git switch main
+   git pull --ff-only
+   git switch -c my-new-feature
+   ```
+
+2. Develop on `my-new-feature`. Leave the Gradle fallback unchanged during
+   feature work; CI may add `-SNAPSHOT-<sha>` and supply a monotonic
+   `app.versionCode`.
+3. After the feature is complete, update the changelog and run the release
+   preparation while still on `my-new-feature`:
+
+   ```bash
+   scripts/prepare-release.sh 0.6.0
+   git diff
+   git add app/build.gradle CHANGELOG.md
+   git diff --cached
+   git commit -m "Prepare 0.6.0 release"
+   scripts/verify-release.sh
+   ```
+
+   The script updates `app/build.gradle`; the commit keeps the working tree
+   clean so `verify-release.sh` can pass.
+4. Push `my-new-feature` and open the PR into `main`. Merge it only after CI
+   and field testing pass.
+5. After the merge commit is on `main`, switch to `main`, pull it, and create
+   the release tag:
+
+   ```bash
+   git switch main
+   git pull --ff-only
+   git tag -a v0.6.0 -m "Here-ish 0.6.0"
+   git push origin v0.6.0
+   ```
+
+Do not run release preparation or tagging on `main` before the feature PR is
+ready. Do not retag or edit `app/build.gradle` after the tagged build exists.
+
 ## 3. Tag and publish
 
 After the release commit is on `main`:
