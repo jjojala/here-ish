@@ -3,32 +3,32 @@ set -euo pipefail
 
 TAG=${1:-}
 GRADLE_FILE="app/build.gradle"
+NAME_PREFIX="def baseVersion = project.findProperty('app.versionName') ?: '"
+CODE_PREFIX="versionCode((project.findProperty('app.versionCode') ?: '"
+VERSION_NAME=
+VERSION_CODE=
 
-VERSION_NAME=$(python3 - "$GRADLE_FILE" <<'PY'
-import re
-import sys
-from pathlib import Path
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ "$line" == *"$NAME_PREFIX"* ]]; then
+    rest=${line#*"$NAME_PREFIX"}
+    VERSION_NAME=${rest%%\'*}
+  fi
 
-text = Path(sys.argv[1]).read_text()
-match = re.search(r"def baseVersion = project\.findProperty\('app\.versionName'\) \?: '([^']+)'", text)
-if not match:
-    raise SystemExit("Cannot read base versionName")
-print(match.group(1))
-PY
-)
+  if [[ "$line" == *"$CODE_PREFIX"* ]]; then
+    rest=${line#*"$CODE_PREFIX"}
+    VERSION_CODE=${rest%%\'*}
+  fi
+done < "$GRADLE_FILE"
 
-VERSION_CODE=$(python3 - "$GRADLE_FILE" <<'PY'
-import re
-import sys
-from pathlib import Path
+if [[ -z "$VERSION_NAME" ]]; then
+  echo "Cannot read base versionName" >&2
+  exit 1
+fi
 
-text = Path(sys.argv[1]).read_text()
-match = re.search(r"versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: '([0-9]+)'", text)
-if not match:
-    raise SystemExit("Cannot read versionCode")
-print(match.group(1))
-PY
-)
+if [[ ! "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+  echo "Cannot read base versionCode" >&2
+  exit 1
+fi
 
 if [[ -n "$TAG" && "$TAG" != "v$VERSION_NAME" ]]; then
   echo "Tag $TAG does not match app version v$VERSION_NAME" >&2

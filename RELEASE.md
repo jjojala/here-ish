@@ -20,9 +20,9 @@ scripts/verify-release.sh
 git diff
 ```
 
-The script sets `versionName` and increments the fallback `versionCode` by one.
-The resulting code must be higher than every previous snapshot and published
-release. The script does not create a tag or publish an APK.
+The shell-only script sets `versionName` and increments the fallback `versionCode`
+by one. The resulting code must be higher than every previous snapshot and
+published release. The script does not create a tag or publish an APK.
 
 Open a release PR and merge it only after CI and field testing pass.
 

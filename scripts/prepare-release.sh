@@ -14,45 +14,45 @@ if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
 fi
 
 GRADLE_FILE="app/build.gradle"
-VERSION_CODE=$(python3 - "$GRADLE_FILE" "$VERSION_NAME" <<'PY'
-import re
-import sys
-from pathlib import Path
+NAME_PREFIX="def baseVersion = project.findProperty('app.versionName') ?: '"
+CODE_PREFIX="versionCode((project.findProperty('app.versionCode') ?: '"
+TMP_FILE="${GRADLE_FILE}.tmp.$$"
+NAME_COUNT=0
+CODE_COUNT=0
+CURRENT_CODE=
 
-path = Path(sys.argv[1])
-version_name = sys.argv[2]
-text = path.read_text()
+trap 'rm -f "$TMP_FILE"' EXIT
 
-name_pattern = re.compile(
-    r"(def baseVersion = project\.findProperty\('app\.versionName'\) \?: ')[^']+(')"
-)
-code_pattern = re.compile(
-    r"(versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: ')[^']+"
-)
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ "$line" == *"$NAME_PREFIX"* ]]; then
+    rest=${line#*"$NAME_PREFIX"}
+    old_name=${rest%%\'*}
+    line=${line/$NAME_PREFIX$old_name/$NAME_PREFIX$VERSION_NAME}
+    ((NAME_COUNT += 1))
+  fi
 
-code_match = re.search(
-    r"versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: '([0-9]+)'",
-    text,
-)
-if not code_match:
-    raise SystemExit("Could not find the current fallback versionCode")
+  if [[ "$line" == *"$CODE_PREFIX"* ]]; then
+    rest=${line#*"$CODE_PREFIX"}
+    old_code=${rest%%\'*}
+    if [[ ! "$old_code" =~ ^[0-9]+$ ]]; then
+      echo "Invalid fallback versionCode: $old_code" >&2
+      exit 1
+    fi
+    NEXT_CODE=$((10#$old_code + 1))
+    CURRENT_CODE=$NEXT_CODE
+    line=${line/$CODE_PREFIX$old_code/$CODE_PREFIX$NEXT_CODE}
+    ((CODE_COUNT += 1))
+  fi
 
-next_code = int(code_match.group(1)) + 1
-text, count_name = name_pattern.subn(
-    lambda match: match.group(1) + version_name + match.group(2),
-    text,
-)
-text, count_code = code_pattern.subn(
-    lambda match: match.group(1) + str(next_code),
-    text,
-)
+  printf '%s\n' "$line" >> "$TMP_FILE"
+done < "$GRADLE_FILE"
 
-if count_name != 1 or count_code != 1:
-    raise SystemExit("Could not find exactly one version field to update")
+if [[ $NAME_COUNT -ne 1 || $CODE_COUNT -ne 1 ]]; then
+  echo "Could not find exactly one versionName and versionCode field" >&2
+  exit 1
+fi
 
-path.write_text(text)
-print(next_code)
-PY
-)
+mv "$TMP_FILE" "$GRADLE_FILE"
+trap - EXIT
 
-echo "Prepared release $VERSION_NAME (versionCode $VERSION_CODE)"
+echo "Prepared release $VERSION_NAME (versionCode $CURRENT_CODE)"
