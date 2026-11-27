@@ -17,6 +17,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import com.github.jjojala.hereish.nmea.Freshness;
+import com.github.jjojala.hereish.nmea.FixGoal;
+import com.github.jjojala.hereish.nmea.CorrectionStatus;
 import com.github.jjojala.hereish.nmea.FixAlerts;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
@@ -50,10 +52,17 @@ public class ForegroundService extends Service {
             return mockPublisher.isActive();
         }
 
-        /** Seconds since the last valid fix, or -1 if there has been none. */
-        public long fixAgeSeconds() {
-            long age = fixFreshness.ageMs();
-            return age < 0 ? -1 : age / 1000;
+        public boolean isMockRegistered() {
+            return mockPublisher.isRegistered();
+        }
+
+        /** Milliseconds since the last valid fix, or -1 if there has been none. */
+        public long fixAgeMs() {
+            return fixFreshness.ageMs();
+        }
+
+        public boolean isFixAgeStale(long ageMs) {
+            return fixFreshness.isStale(ageMs);
         }
 
         /** True when no valid fix has arrived for a while (or ever). */
@@ -68,6 +77,60 @@ public class ForegroundService extends Service {
         /** Human-readable NTRIP state, or null when NTRIP is off. */
         public String ntripStatus() {
             return ntripStatus;
+        }
+
+        public String receiverConnection() {
+            return receiverConnection;
+        }
+
+        public boolean receiverDataFresh() {
+            long last = lastNmeaReceivedMs;
+            return last >= 0 && SystemClock.elapsedRealtime() - last <= RECEIVER_DISPLAY_TIMEOUT_MS;
+        }
+
+        public boolean receiverDataLate() {
+            return receiverConnectedMs >= 0 && !receiverDataFresh()
+                    && SystemClock.elapsedRealtime() - receiverConnectedMs > RECEIVER_DISPLAY_TIMEOUT_MS;
+        }
+
+        public FixGoal correctionGoal() {
+            return new NtripSettings(ForegroundService.this).fixGoal(activeFallback);
+        }
+
+        public boolean correctionFallback() {
+            return activeFallback;
+        }
+
+        public String correctionDetail() {
+            return correctionDetail;
+        }
+
+        public String correctionCredentialWarning() {
+            if (primaryCredentialsRejected) {
+                return getString(R.string.ntrip_primary_credentials_rejected);
+            }
+            if (fallbackCredentialsRejected) {
+                return getString(R.string.ntrip_fallback_credentials_rejected);
+            }
+            return null;
+        }
+
+        public CorrectionStatus.State correctionState() {
+            if (ntripConfigurationError || correctionConnection == NtripClient.State.FAILED) {
+                return CorrectionStatus.State.FAILED;
+            }
+            boolean connected = correctionConnection == NtripClient.State.CONNECTED;
+            long now = SystemClock.elapsedRealtime();
+            boolean dataFresh = CorrectionStatus.dataFresh(
+                    correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS);
+            if (correctionRetrying || (connected && CorrectionStatus.dataInterrupted(
+                    correctionConnectedMs, correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS))) {
+                return CorrectionStatus.State.INTERRUPTED;
+            }
+            return CorrectionStatus.classify(ntrip != null,
+                    correctionConnection == NtripClient.State.CONNECTING, connected,
+                    correctionConnection == NtripClient.State.FAILED, dataFresh,
+                    ntripFixFreshness.isStale(), hasGgaFix, lastGgaQuality, correctionGoal());
         }
 
         /** Registers the listener (or clears it with null); delivers the latest fix at once. */
@@ -91,6 +154,8 @@ public class ForegroundService extends Service {
     // Walking-speed use: a fix older than this no longer says where we are.
     private static final long FIX_STALE_MS = 5_000;
     private static final long STALE_CHECK_MS = 1_000;
+    private static final long CORRECTION_DISPLAY_TIMEOUT_MS = 10_000;
+    private static final long RECEIVER_DISPLAY_TIMEOUT_MS = 10_000;
     private static final long CANDIDATE_SWITCH_DELAY_MS = 30_000;
 
     private final IBinder binder = new LocalBinder();
@@ -98,6 +163,10 @@ public class ForegroundService extends Service {
     private final NmeaParser parser = new NmeaParser();
     private volatile StreamNmeaSource source;
     private volatile String receiverStatus = "";
+    private String receiverConnection = "Connecting";
+    private boolean receiverRetrying;
+    private volatile long lastNmeaReceivedMs = -1;
+    private long receiverConnectedMs = -1;
     private MockLocationPublisher mockPublisher;
     private volatile NtripClient ntrip;
     private volatile int ntripGeneration;
@@ -110,6 +179,15 @@ public class ForegroundService extends Service {
     private long ntripStreamSinceMs;
     private volatile boolean sendPosition = true;
     private volatile String ntripStatus;
+    private NtripClient.State correctionConnection = NtripClient.State.STOPPED;
+    private String correctionDetail;
+    private long correctionConnectedMs = -1;
+    private long correctionLastDataMs = -1;
+    private boolean activeFallback;
+    private boolean correctionRetrying;
+    private boolean ntripConfigurationError;
+    private boolean hasGgaFix;
+    private int lastGgaQuality;
     private boolean primaryCredentialsRejected;
     private boolean fallbackCredentialsRejected;
     private Notification.Builder builder;
@@ -191,21 +269,32 @@ public class ForegroundService extends Service {
         if (settings.isEnabled() && ntripConfig.isComplete()) {
             buildPrimaryCandidates(settings, ntripConfig);
             startNtrip(ntripConfig, sendPosition);
+        } else if (settings.isEnabled()) {
+            ntripConfigurationError = true;
+            correctionDetail = getString(R.string.ntrip_incomplete);
         }
 
         GnssSettings gnssSettings = new GnssSettings(this);
         String transport = receiverName(gnssSettings.source());
         receiverStatus = StatusText.receiverStatus(transport, "Connecting");
-        source = new StreamNmeaSource(receiverFactory(gnssSettings), status ->
-                mainHandler.post(() -> {
-                    if (running) {
-                        receiverStatus = StatusText.receiverStatus(
-                                transport, receiverConnectionState(status));
-                        updateNotification();
-                    }
-                }));
+        source = new StreamNmeaSource(receiverFactory(gnssSettings), status -> {
+            if (!"Connected".equals(status)) lastNmeaReceivedMs = -1;
+            mainHandler.post(() -> {
+                if (running) {
+                    if (status != null && status.startsWith("Disconnected:")) receiverRetrying = true;
+                    if ("Connected".equals(status)) receiverRetrying = false;
+                    receiverConnection = receiverRetrying && "Connecting".equals(status)
+                            ? "Retrying (transient failure)" : receiverConnectionState(status);
+                    receiverConnectedMs = "Connected".equals(receiverConnection)
+                            ? SystemClock.elapsedRealtime() : -1;
+                    receiverStatus = StatusText.receiverStatus(transport, receiverConnection);
+                    updateNotification();
+                }
+            });
+        });
         acceptingFixes = true;
         source.start(sentence -> {
+            lastNmeaReceivedMs = SystemClock.elapsedRealtime();
             if (ntrip != null && sendPosition && sentence.contains("GGA,")) {
                 ntrip.setPosition(sentence);
             }
@@ -226,6 +315,12 @@ public class ForegroundService extends Service {
     private void startNtrip(NtripConfig config, boolean shouldSendPosition) {
         int generation = ++ntripGeneration;
         boolean fallback = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK;
+        activeFallback = fallback;
+        correctionConnection = NtripClient.State.CONNECTING;
+        correctionDetail = null;
+        correctionConnectedMs = -1;
+        correctionLastDataMs = -1;
+        correctionRetrying = false;
         if (ntrip != null) {
             ntrip.stop();
         }
@@ -244,6 +339,17 @@ public class ForegroundService extends Service {
                 },
                 (state, bytes, detail) -> mainHandler.post(() -> {
                     if (generation == ntripGeneration && running) {
+                        if (state != correctionConnection) {
+                            if (state == NtripClient.State.CONNECTED) {
+                                correctionConnectedMs = SystemClock.elapsedRealtime();
+                            } else {
+                                correctionConnectedMs = -1;
+                                correctionLastDataMs = -1;
+                            }
+                        }
+                        correctionConnection = state;
+                        if (state == NtripClient.State.WAITING) correctionRetrying = true;
+                        if (detail != null || !correctionRetrying) correctionDetail = detail;
                         if (state == NtripClient.State.CONNECTED
                                 || (state == NtripClient.State.FAILED && detail != null
                                 && detail.startsWith(NtripClient.CREDENTIALS_REJECTED))) {
@@ -255,6 +361,9 @@ public class ForegroundService extends Service {
                         if (state == NtripClient.State.CONNECTED && bytes > ntripBytes) {
                             ntripBytes = bytes;
                             long now = SystemClock.elapsedRealtime();
+                            correctionLastDataMs = now;
+                            correctionRetrying = false;
+                            correctionDetail = null;
                             if (ntripStreamSinceMs < 0) ntripStreamSinceMs = now;
                             ntripFailoverPolicy.streamReceived(now);
                             if (!mountpointHealthSuccessRecorded
@@ -446,6 +555,8 @@ public class ForegroundService extends Service {
         latestFix = fix;
         if (gga) {
             ntripFixFreshness.touchAt(receivedAt);
+            hasGgaFix = true;
+            lastGgaQuality = fix.quality;
             applyNtripFix(fix.quality);
         }
         if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {

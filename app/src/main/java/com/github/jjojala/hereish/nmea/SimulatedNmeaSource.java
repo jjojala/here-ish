@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
  * north-east at a constant speed, starting near Helsinki. The fix type cycles
  * GNSS, DGNSS, RTK float, RTK fixed with matching accuracies, DOPs and used
  * satellites; satellites in view are reported for GPS, GLONASS, Galileo and BeiDou.
+ * Signal strength cycles independently through poor to excellent and back.
+ * Short no-fix periods leave the receiver connected while the last fix ages.
  */
 public final class SimulatedNmeaSource implements NmeaSource {
     private static final double START_LAT = 60.1699;
@@ -53,6 +55,11 @@ public final class SimulatedNmeaSource implements NmeaSource {
     private static final double[] HDOP = {1.2, 0.9, 0.8, 0.6};
     private static final String[] TALKERS = {"GP", "GL", "GA", "GB"};
     private static final String[] GSA_SYSTEM_IDS = {"1", "2", "3", "4"};
+    static final int SIGNAL_PHASE_SECONDS = 10;
+    private static final int[] SIGNAL_OFFSETS = {-18, -10, -4, 2, 8, 2, -4, -10};
+    static final int FIX_GAP_INTERVAL_SECONDS = 40;
+    static final int FIX_GAP_START_SECOND = 20;
+    static final int FIX_GAP_SECONDS = 7;
 
     // {constellation index, id, elevation, azimuth}
     private static final int[][] SATELLITES = {
@@ -65,6 +72,11 @@ public final class SimulatedNmeaSource implements NmeaSource {
 
     /** GGA fix quality simulated at the given second. */
     static int quality(int second) {
+        int cycleSecond = second % FIX_GAP_INTERVAL_SECONDS;
+        if (cycleSecond >= FIX_GAP_START_SECOND
+                && cycleSecond < FIX_GAP_START_SECOND + FIX_GAP_SECONDS) {
+            return 0;
+        }
         return QUALITIES[(second / PHASE_SECONDS) % QUALITIES.length];
     }
 
@@ -80,8 +92,9 @@ public final class SimulatedNmeaSource implements NmeaSource {
         double lon = START_LON + east / (111_320.0 * Math.cos(Math.toRadians(START_LAT)));
 
         int phase = (second / PHASE_SECONDS) % QUALITIES.length;
-        int quality = QUALITIES[phase];
-        boolean differential = quality != 1;
+        int quality = quality(second);
+        boolean hasFix = quality != 0;
+        boolean differential = hasFix && quality != 1;
         double wobble = 1.0 + 0.1 * Math.sin(second / 3.0);
         double hAcc = H_ACC[phase] * wobble;
         double vAcc = V_ACC[phase] * wobble;
@@ -97,6 +110,7 @@ public final class SimulatedNmeaSource implements NmeaSource {
 
         // Higher fix types also use more constellations.
         int constellations = quality == 1 ? 2 : quality == 2 ? 3 : 4;
+        int signalOffset = SIGNAL_OFFSETS[(second / SIGNAL_PHASE_SECONDS) % SIGNAL_OFFSETS.length];
         int used = 0;
         int[][] state = new int[SATELLITES.length][];
         for (int i = 0; i < SATELLITES.length; i++) {
@@ -104,8 +118,9 @@ public final class SimulatedNmeaSource implements NmeaSource {
             int elevation = Math.max(0, Math.min(90,
                     sat[2] + (int) Math.round(10 * Math.sin(second / 100.0 + sat[1]))));
             int azimuth = (sat[3] + second / 10) % 360;
-            int snr = elevation < 5 ? -1 : Math.min(55, 22 + elevation * 2 / 5 + (sat[1] % 5));
-            boolean inUse = snr >= 0 && elevation >= 10 && sat[0] < constellations;
+            int snr = elevation < 5 ? -1 : Math.max(1, Math.min(55,
+                    22 + elevation * 2 / 5 + (sat[1] % 5) + signalOffset));
+            boolean inUse = hasFix && snr >= 0 && elevation >= 10 && sat[0] < constellations;
             if (inUse) {
                 used++;
             }
@@ -113,13 +128,15 @@ public final class SimulatedNmeaSource implements NmeaSource {
         }
 
         java.util.List<String> out = new java.util.ArrayList<>();
-        out.add(wrap(String.format(Locale.ROOT,
-                "PUBX,00,%s,%s,N,%s,E,12.3,%s,%.3f,%.3f,%.1f,%.1f,0.0,%s,%.1f,%.1f,1.0,%d,0,0",
-                time, la, lo, differential ? "D3" : "G3", hAcc, vAcc,
-                SPEED_KNOTS * 1.852, COURSE_DEGREES, age, hdop, vdop, used)));
-        double stdLatLon = hAcc / Math.sqrt(2);
-        out.add(wrap(String.format(Locale.ROOT, "GNGST,%s,1.0,%.3f,%.3f,45.0,%.3f,%.3f,%.3f",
-                time, hAcc, hAcc / 2, stdLatLon, stdLatLon, vAcc)));
+        if (hasFix) {
+            out.add(wrap(String.format(Locale.ROOT,
+                    "PUBX,00,%s,%s,N,%s,E,12.3,%s,%.3f,%.3f,%.1f,%.1f,0.0,%s,%.1f,%.1f,1.0,%d,0,0",
+                    time, la, lo, differential ? "D3" : "G3", hAcc, vAcc,
+                    SPEED_KNOTS * 1.852, COURSE_DEGREES, age, hdop, vdop, used)));
+            double stdLatLon = hAcc / Math.sqrt(2);
+            out.add(wrap(String.format(Locale.ROOT, "GNGST,%s,1.0,%.3f,%.3f,45.0,%.3f,%.3f,%.3f",
+                    time, hAcc, hAcc / 2, stdLatLon, stdLatLon, vAcc)));
+        }
         for (int c = 0; c < TALKERS.length; c++) {
             addGsv(out, c, state);
         }
@@ -128,12 +145,17 @@ public final class SimulatedNmeaSource implements NmeaSource {
             addGsa(out, c, state, quality, pdop, hdop, vdop);
         }
 
-        out.add(wrap(String.format(Locale.ROOT,
-                "GNGGA,%s,%s,N,%s,E,%d,%02d,%.1f,12.3,M,19.0,M,%s,%s", time, la, lo, quality,
-                used, hdop, age, differential ? "0000" : "")));
-        out.add(wrap(String.format(Locale.ROOT,
-                "GNRMC,%s,A,%s,N,%s,E,%.1f,%.1f,010125,,,A", time, la, lo,
-                SPEED_KNOTS, COURSE_DEGREES)));
+        if (hasFix) {
+            out.add(wrap(String.format(Locale.ROOT,
+                    "GNGGA,%s,%s,N,%s,E,%d,%02d,%.1f,12.3,M,19.0,M,%s,%s", time, la, lo, quality,
+                    used, hdop, age, differential ? "0000" : "")));
+            out.add(wrap(String.format(Locale.ROOT,
+                    "GNRMC,%s,A,%s,N,%s,E,%.1f,%.1f,010125,,,A", time, la, lo,
+                    SPEED_KNOTS, COURSE_DEGREES)));
+        } else {
+            out.add(wrap(String.format(Locale.ROOT, "GNGGA,%s,,,,,0,00,,,,,,,,", time)));
+            out.add(wrap(String.format(Locale.ROOT, "GNRMC,%s,V,,,,,,,010125,,,N", time)));
+        }
         return out.toArray(new String[0]);
     }
 
@@ -158,7 +180,7 @@ public final class SimulatedNmeaSource implements NmeaSource {
 
     private static void addGsa(java.util.List<String> out, int constellation, int[][] state,
                                int quality, double pdop, double hdop, double vdop) {
-        StringBuilder sb = new StringBuilder("GNGSA,A,3");
+        StringBuilder sb = new StringBuilder(quality == 0 ? "GNGSA,A,1" : "GNGSA,A,3");
         int slots = 0;
         for (int i = 0; i < SATELLITES.length && slots < 12; i++) {
             if (SATELLITES[i][0] == constellation && state[i][3] == 1) {

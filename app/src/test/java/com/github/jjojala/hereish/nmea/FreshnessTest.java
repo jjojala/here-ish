@@ -23,6 +23,8 @@ public class FreshnessTest {
         now = 6_000;
         assertEquals(5_000, f.ageMs());
         assertFalse(f.isStale());
+        assertFalse(f.isStale(5_000));
+        assertTrue(f.isStale(5_001));
         now = 6_001;
         assertTrue(f.isStale());
 

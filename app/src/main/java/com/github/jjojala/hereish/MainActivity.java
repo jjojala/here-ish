@@ -25,6 +25,7 @@ import android.widget.TextView;
 import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.Satellite;
 import com.github.jjojala.hereish.nmea.StatusText;
+import com.github.jjojala.hereish.nmea.CorrectionStatus;
 import com.github.jjojala.hereish.BuildConfig;
 
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
     private TextView batteryView;
     private TextView fixAgeView;
     private TextView satelliteSummaryView;
+    private TextView signalStatusView;
     private TextView mockView;
     private TextView ntripView;
     private TextView receiverView;
@@ -77,7 +79,9 @@ public class MainActivity extends Activity {
         batteryView = findViewById(R.id.battery_status);
         fixAgeView = findViewById(R.id.fix_age);
         satelliteSummaryView = findViewById(R.id.satellite_summary);
+        signalStatusView = findViewById(R.id.signal_status);
         mockView = findViewById(R.id.mock_status);
+        showMockStopped();
         ntripView = findViewById(R.id.ntrip_status);
         receiverView = findViewById(R.id.receiver_status);
         versionView = findViewById(R.id.app_version);
@@ -177,9 +181,9 @@ public class MainActivity extends Activity {
         if (locationGranted && bluetoothGranted && binder == null) {
             launchService();
         } else if (!locationGranted && binder == null) {
-            mockView.setText(R.string.location_permission_needed);
+            setStatus(mockView, getString(R.string.location_permission_needed), Status.ERROR);
         } else if (!bluetoothGranted && binder == null) {
-            receiverView.setText(R.string.bluetooth_permission_needed);
+            setStatus(receiverView, getString(R.string.bluetooth_permission_needed), Status.ERROR);
         }
     }
 
@@ -194,13 +198,32 @@ public class MainActivity extends Activity {
     }
 
     public void allowBackgroundRunning(View view) {
-        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                android.net.Uri.parse("package:" + getPackageName()));
+        Intent intent = batterySettingsIntent(KeepAlive.isBatteryExempt(this));
         try {
             startActivity(intent);
         } catch (android.content.ActivityNotFoundException e) {
-            // some vendor builds lack the direct dialog; the list screen always exists
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (android.content.ActivityNotFoundException fallback) {
+                android.widget.Toast.makeText(this, R.string.battery_settings_unavailable,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    Intent batterySettingsIntent(boolean exempt) {
+        return exempt ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + getPackageName()));
+    }
+
+    public void openDeveloperOptions(View view) {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+        } catch (android.content.ActivityNotFoundException e) {
+            android.widget.Toast.makeText(this, R.string.developer_options_unavailable,
+                    android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -230,8 +253,9 @@ public class MainActivity extends Activity {
 
     private void updateBatteryStatus() {
         boolean exempt = KeepAlive.isBatteryExempt(this);
-        batteryView.setText(exempt ? R.string.battery_exempt : R.string.battery_not_exempt);
-        batteryView.setClickable(!exempt);
+        setStatus(batteryView, getString(exempt ? R.string.battery_exempt
+                : R.string.battery_not_exempt), exempt ? Status.OK : Status.ERROR);
+        batteryView.setClickable(true);
     }
 
     public void openSettings(View view) {
@@ -242,8 +266,9 @@ public class MainActivity extends Activity {
         unbind();
         stopService(new Intent(this, ForegroundService.class));
         fixView.setText(R.string.no_fix);
-        mockView.setText("");
+        showMockStopped();
         satelliteSummaryView.setText("");
+        signalStatusView.setText("");
         fixAgeView.setText("");
         ntripView.setText("");
         receiverView.setText("");
@@ -266,9 +291,15 @@ public class MainActivity extends Activity {
         fixView.setText(getString(R.string.fix_format, fix.utcTime, fix.latitude,
                 fix.longitude, fix.satellites, fix.qualityName(),
                 metres(fix.hdop), metres(fix.hAccMeters), metres(fix.vAccMeters)));
-        satelliteSummaryView.setText(fix.satellitesInView.isEmpty() ? ""
-                : getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView))
-                + "\n" + signalText(fix));
+        if (fix.satellitesInView.isEmpty()) {
+            satelliteSummaryView.setText("");
+            signalStatusView.setText("");
+        } else {
+            satelliteSummaryView.setText(
+                    getString(R.string.satellites_format, Satellite.summary(fix.satellitesInView)));
+            int level = Satellite.signalLevel(fix.satellitesInView);
+            setStatus(signalStatusView, signalText(fix, level), signalStatus(level));
+        }
         updateStatusLines();
     }
 
@@ -276,10 +307,33 @@ public class MainActivity extends Activity {
         if (binder == null) {
             return;
         }
-        mockView.setText(binder.isMockActive() ? R.string.mock_active : R.string.mock_inactive);
-        receiverView.setText(binder.receiverStatus());
-        String ntrip = binder.ntripStatus();
-        ntripView.setText(ntrip != null ? ntrip : getString(R.string.ntrip_off));
+        updateMockStatus(binder.isMockRegistered(), binder.isMockActive());
+        String receiver = binder.receiverConnection();
+        boolean receiverConnecting = "Connecting".equals(receiver);
+        boolean connected = "Connected".equals(receiver);
+        boolean receiverFresh = connected && binder.receiverDataFresh();
+        boolean receiverLate = connected && binder.receiverDataLate();
+        String receiverText = binder.receiverStatus();
+        if (connected) {
+            receiverText += " · " + getString(receiverFresh ? R.string.receiver_data_received
+                    : receiverLate ? R.string.receiver_data_interrupted : R.string.receiver_data_waiting);
+        }
+        setStatus(receiverView, receiverText, receiverFresh ? Status.OK
+                : receiverConnecting || (connected && !receiverLate)
+                ? Status.WAITING : Status.ERROR);
+        updateCorrectionStatus();
+    }
+
+    void updateMockStatus(boolean registered, boolean active) {
+        setStatus(mockView, getString(active ? R.string.mock_active
+                : registered ? R.string.mock_unavailable : R.string.mock_inactive),
+                active ? Status.OK : Status.ERROR);
+        mockView.setClickable(true);
+    }
+
+    private void showMockStopped() {
+        setStatus(mockView, getString(R.string.mock_stopped), Status.NEUTRAL);
+        mockView.setClickable(true);
     }
 
     private void updateFixAge() {
@@ -287,12 +341,91 @@ public class MainActivity extends Activity {
             fixAgeView.setText("");
             return;
         }
-        long age = binder.fixAgeSeconds();
-        fixAgeView.setText(StatusText.fixAge(age, binder.isFixStale()));
+        long ageMs = binder.fixAgeMs();
+        boolean stale = binder.isFixAgeStale(ageMs);
+        long seconds = displayedFixAgeSeconds(ageMs, stale);
+        setStatus(fixAgeView, ageMs < 0 ? getString(R.string.fix_waiting)
+                : stale ? getString(R.string.fix_stale, seconds)
+                : getString(R.string.fix_fresh, seconds), fixAgeStatus(ageMs, stale));
     }
 
-    private String signalText(GnssFix fix) {
-        int level = Satellite.signalLevel(fix.satellitesInView);
+    static Status fixAgeStatus(long ageMs, boolean stale) {
+        return ageMs < 0 ? Status.WAITING
+                : stale ? Status.ERROR : ageMs < 3_000 ? Status.OK : Status.WAITING;
+    }
+
+    static long displayedFixAgeSeconds(long ageMs, boolean stale) {
+        long seconds = ageMs / 1000;
+        return stale && ageMs > 0 && ageMs % 1000 != 0 ? seconds + 1 : seconds;
+    }
+
+    private void updateCorrectionStatus() {
+        CorrectionStatus.State state = binder.correctionState();
+        String tier = getString(binder.correctionFallback()
+                ? R.string.correction_fallback : R.string.correction_primary);
+        String goal = binder.correctionGoal().label;
+        int text;
+        Status status;
+        switch (state) {
+            case CONNECTING:
+                text = R.string.correction_connecting; status = Status.WAITING; break;
+            case AWAITING_DATA:
+                text = R.string.correction_awaiting; status = Status.WAITING; break;
+            case WAITING_FIX:
+                text = R.string.correction_waiting_fix; status = Status.WAITING; break;
+            case STALE:
+                text = R.string.correction_stale; status = Status.ERROR; break;
+            case INTERRUPTED:
+                text = R.string.correction_interrupted; status = Status.ERROR; break;
+            case FAILED:
+                text = R.string.correction_failed; status = Status.ERROR; break;
+            case READY:
+                text = R.string.correction_ready; status = Status.OK; break;
+            default:
+                setStatus(ntripView, getString(R.string.ntrip_off), Status.NEUTRAL);
+                return;
+        }
+        String message = getString(text, tier, goal);
+        String detail = binder.correctionDetail();
+        if ((state == CorrectionStatus.State.FAILED
+                || state == CorrectionStatus.State.INTERRUPTED) && detail != null) {
+            message += " · " + detail;
+        }
+        String warning = binder.correctionCredentialWarning();
+        if (warning != null && (detail == null || !detail.startsWith("Caster rejected credentials"))) {
+            message += " · " + warning;
+        }
+        setStatus(ntripView, message, warning != null && status == Status.OK
+                ? Status.WAITING : status);
+    }
+
+    enum Status {
+        OK("✓", R.color.status_ok), WAITING("…", R.color.status_waiting),
+        ERROR("✕", R.color.fix_warning), NEUTRAL("–", 0);
+
+        final String symbol;
+        final int color;
+
+        Status(String symbol, int color) {
+            this.symbol = symbol;
+            this.color = color;
+        }
+    }
+
+    private void setStatus(TextView view, String text, Status status) {
+        view.setText(status.symbol + "  " + text);
+        if (status == Status.NEUTRAL) {
+            view.setTextColor(fixView.getTextColors());
+        } else {
+            view.setTextColor(getResources().getColor(status.color, getTheme()));
+        }
+    }
+
+    static Status signalStatus(int level) {
+        return level == 1 ? Status.ERROR : level >= 4 ? Status.OK : Status.WAITING;
+    }
+
+    private String signalText(GnssFix fix, int level) {
         StringBuilder dots = new StringBuilder();
         for (int i = 1; i <= 5; i++) {
             dots.append(i <= level ? '\u25CF' : '\u25CB');

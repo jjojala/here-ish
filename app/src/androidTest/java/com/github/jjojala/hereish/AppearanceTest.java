@@ -12,10 +12,12 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.test.core.app.ActivityScenario;
@@ -43,10 +45,90 @@ public class AppearanceTest {
             TextView warning = content.findViewById(R.id.fix_age);
             assertTrue(contrast(fix.getCurrentTextColor(), background) >= 4.5);
             assertTrue(contrast(warning.getCurrentTextColor(), background) >= 4.5);
+            assertTrue(contrast(context.getColor(R.color.status_ok), background) >= 4.5);
+            assertTrue(contrast(context.getColor(R.color.status_waiting), background) >= 4.5);
+            assertTrue(contrast(context.getColor(R.color.fix_warning), background) >= 4.5);
             View settings = LayoutInflater.from(context).inflate(R.layout.activity_settings, null);
             TextView input = settings.findViewById(R.id.tcp_host);
             assertTrue(contrast(input.getCurrentTextColor(), background) >= 4.5);
         }
+    }
+
+    @Test
+    public void signalLevelsUseStatusSymbolsAndColors() {
+        assertEquals(MainActivity.Status.WAITING, MainActivity.signalStatus(0));
+        assertEquals(MainActivity.Status.ERROR, MainActivity.signalStatus(1));
+        assertEquals(MainActivity.Status.WAITING, MainActivity.signalStatus(2));
+        assertEquals(MainActivity.Status.WAITING, MainActivity.signalStatus(3));
+        assertEquals(MainActivity.Status.OK, MainActivity.signalStatus(4));
+        assertEquals(MainActivity.Status.OK, MainActivity.signalStatus(5));
+        assertEquals("✓", MainActivity.Status.OK.symbol);
+        assertEquals("…", MainActivity.Status.WAITING.symbol);
+        assertEquals("✕", MainActivity.Status.ERROR.symbol);
+        assertEquals("–", MainActivity.Status.NEUTRAL.symbol);
+        assertEquals(R.color.status_ok, MainActivity.Status.OK.color);
+        assertEquals(R.color.status_waiting, MainActivity.Status.WAITING.color);
+        assertEquals(R.color.fix_warning, MainActivity.Status.ERROR.color);
+    }
+
+    @Test
+    public void fixAgeIndicatorsRespectThresholdsAndDisplayedSeconds() {
+        assertEquals(MainActivity.Status.WAITING, MainActivity.fixAgeStatus(-1, true));
+        assertEquals(MainActivity.Status.OK, MainActivity.fixAgeStatus(0, false));
+        assertEquals(MainActivity.Status.OK, MainActivity.fixAgeStatus(2_999, false));
+        assertEquals(MainActivity.Status.WAITING, MainActivity.fixAgeStatus(3_000, false));
+        assertEquals(MainActivity.Status.WAITING, MainActivity.fixAgeStatus(5_000, false));
+        assertEquals(MainActivity.Status.ERROR, MainActivity.fixAgeStatus(5_001, true));
+        assertEquals(2, MainActivity.displayedFixAgeSeconds(2_999, false));
+        assertEquals(5, MainActivity.displayedFixAgeSeconds(5_000, false));
+        assertEquals(6, MainActivity.displayedFixAgeSeconds(5_001, true));
+        assertEquals(6, MainActivity.displayedFixAgeSeconds(6_000, true));
+    }
+
+    @Test
+    public void mockAndBatterySettingsRemainActionable() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                TextView mock = activity.findViewById(R.id.mock_status);
+                assertTrue(mock.hasOnClickListeners());
+                activity.updateMockStatus(false, false);
+                assertEquals("✕  " + activity.getString(R.string.mock_inactive), mock.getText().toString());
+                assertTrue(mock.isClickable());
+                activity.updateMockStatus(true, false);
+                assertEquals("✕  " + activity.getString(R.string.mock_unavailable), mock.getText().toString());
+                assertTrue(mock.isClickable());
+                activity.updateMockStatus(true, true);
+                assertEquals("✓  " + activity.getString(R.string.mock_active), mock.getText().toString());
+                assertTrue(mock.isClickable());
+                TextView battery = activity.findViewById(R.id.battery_status);
+                assertTrue(battery.isClickable());
+                assertTrue(battery.hasOnClickListeners());
+                assertTrue(battery.getText().toString().startsWith(
+                        KeepAlive.isBatteryExempt(activity) ? "✓  " : "✕  "));
+                assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+                        activity.batterySettingsIntent(true).getAction());
+                assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        activity.batterySettingsIntent(false).getAction());
+                assertEquals("package:" + activity.getPackageName(),
+                        activity.batterySettingsIntent(false).getData().toString());
+            });
+        }
+    }
+
+    @Test
+    public void mainViewShowsFixDetailsThenStatusIndicatorsInOrder() {
+        Context context = themedContext(Configuration.UI_MODE_NIGHT_NO);
+        View content = LayoutInflater.from(context).inflate(R.layout.activity_main, null);
+        View fix = content.findViewById(R.id.fix);
+        ViewGroup rows = (ViewGroup) fix.getParent();
+        assertEquals(0, rows.indexOfChild(fix));
+        assertEquals(1, rows.indexOfChild(content.findViewById(R.id.satellite_summary)));
+        assertEquals(2, rows.indexOfChild((View) content.findViewById(R.id.receiver_status).getParent()));
+        assertEquals(3, rows.indexOfChild((View) content.findViewById(R.id.fix_age).getParent()));
+        assertEquals(4, rows.indexOfChild(content.findViewById(R.id.signal_status)));
+        assertEquals(5, rows.indexOfChild((View) content.findViewById(R.id.ntrip_status).getParent()));
+        assertEquals(6, rows.indexOfChild(content.findViewById(R.id.mock_status)));
+        assertEquals(7, rows.indexOfChild(content.findViewById(R.id.battery_status)));
     }
 
     @Test
