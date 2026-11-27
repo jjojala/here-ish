@@ -140,9 +140,8 @@ jobs:
         run: |
           mkdir -p build/release
           TAG_VERSION="${{ github.ref_name }}"
-          APK_VERSION="${TAG_VERSION#v}"
           cp app/build/outputs/apk/release/app-release.apk \
-            "build/release/Here-ish-${APK_VERSION}.apk"
+            "build/release/Here-ish-${TAG_VERSION}.apk"
 
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
