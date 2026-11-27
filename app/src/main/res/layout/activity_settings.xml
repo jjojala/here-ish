@@ -84,6 +84,17 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:layout_height="wrap_content"
             android:text="@string/ntrip_enabled" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@id/ntrip_fix_goal"
+            android:text="@string/ntrip_fix_goal" />
+
+        <Spinner
+            android:id="@+id/ntrip_fix_goal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
         <EditText
             android:id="@+id/ntrip_host"
             android:layout_width="match_parent"
@@ -161,6 +172,17 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/ntrip_fallback" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@id/ntrip_fallback_fix_goal"
+            android:text="@string/ntrip_fix_goal" />
+
+        <Spinner
+            android:id="@+id/ntrip_fallback_fix_goal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
         <EditText
             android:id="@+id/ntrip_fallback_host"
@@ -253,25 +275,6 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/audio_alerts" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="24dp"
-            android:text="@string/section_system"
-            android:textAppearance="?android:attr/textAppearanceLarge" />
-
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:onClick="allowBackgroundRunning"
-            android:text="@string/battery_settings" />
-
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:onClick="openDeveloperOptions"
-            android:text="@string/developer_options" />
 
     </LinearLayout>
 </ScrollView>

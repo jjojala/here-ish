@@ -55,6 +55,10 @@ final class MockLocationPublisher {
         return active && available;
     }
 
+    boolean isRegistered() {
+        return active;
+    }
+
     /**
      * Marks the provider (un)available. While the fix is stale it is disabled, so
      * apps don't keep trusting the last published position.

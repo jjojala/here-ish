@@ -8,15 +8,11 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -32,6 +28,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
+import com.github.jjojala.hereish.nmea.FixGoal;
 import com.github.jjojala.hereish.ntrip.Mountpoint;
 import com.github.jjojala.hereish.ntrip.MountpointSelector;
 import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
@@ -59,6 +56,7 @@ public class SettingsActivity extends Activity {
     private EditText ntripPort;
     private EditText ntripMountpoint;
     private Spinner ntripMountpoints;
+    private Spinner ntripFixGoal;
     private TextView ntripMountpointStatus;
     private EditText ntripUser;
     private EditText ntripPassword;
@@ -72,6 +70,7 @@ public class SettingsActivity extends Activity {
     private EditText ntripFallbackUser;
     private EditText ntripFallbackPassword;
     private Spinner ntripFallbackMountpoints;
+    private Spinner ntripFallbackFixGoal;
     private TextView ntripFallbackMountpointStatus;
     private final List<Mountpoint> fallbackMountpoints = new ArrayList<>();
     private EditText ntripPoorFixTimeout;
@@ -102,6 +101,7 @@ public class SettingsActivity extends Activity {
         ntripPort = findViewById(R.id.ntrip_port);
         ntripMountpoint = findViewById(R.id.ntrip_mountpoint);
         ntripMountpoints = findViewById(R.id.ntrip_mountpoints);
+        ntripFixGoal = findViewById(R.id.ntrip_fix_goal);
         ntripMountpointStatus = findViewById(R.id.ntrip_mountpoint_status);
         ntripUser = findViewById(R.id.ntrip_user);
         ntripPassword = findViewById(R.id.ntrip_password);
@@ -114,6 +114,7 @@ public class SettingsActivity extends Activity {
         ntripFallbackUser = findViewById(R.id.ntrip_fallback_user);
         ntripFallbackPassword = findViewById(R.id.ntrip_fallback_password);
         ntripFallbackMountpoints = findViewById(R.id.ntrip_fallback_mountpoints);
+        ntripFallbackFixGoal = findViewById(R.id.ntrip_fallback_fix_goal);
         ntripFallbackMountpointStatus = findViewById(R.id.ntrip_fallback_mountpoint_status);
         ntripPoorFixTimeout = findViewById(R.id.ntrip_poor_fix_timeout);
         ntripRecoveryStable = findViewById(R.id.ntrip_recovery_stable);
@@ -128,6 +129,8 @@ public class SettingsActivity extends Activity {
         tcpPort.setText(String.valueOf(settings.tcpPort()));
 
         NtripSettings ntripSettings = new NtripSettings(this);
+        setupFixGoal(ntripFixGoal, ntripSettings.fixGoal(false));
+        setupFixGoal(ntripFallbackFixGoal, ntripSettings.fixGoal(true));
         NtripConfig c = ntripSettings.load();
         ntripEnabled.setChecked(ntripSettings.isEnabled());
         ntripTls.setChecked(c.tls);
@@ -475,6 +478,8 @@ public class SettingsActivity extends Activity {
                 ntripFallbackEnabled.isChecked(), ntripFallbackSendGga.isChecked(),
                 currentFallbackConfig());
         NtripSettings ntripSettings = new NtripSettings(this);
+        ntripSettings.saveFixGoals(FixGoal.values()[ntripFixGoal.getSelectedItemPosition()],
+                FixGoal.values()[ntripFallbackFixGoal.getSelectedItemPosition()]);
         ntripSettings.saveFailover(
                 seconds(ntripPoorFixTimeout, 60) * 1000,
                 seconds(ntripRecoveryStable, 120) * 1000);
@@ -489,6 +494,14 @@ public class SettingsActivity extends Activity {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private void setupFixGoal(Spinner spinner, FixGoal selected) {
+        List<String> labels = new ArrayList<>();
+        for (FixGoal goal : FixGoal.values()) labels.add(goal.label);
+        spinner.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, labels));
+        spinner.setSelection(selected.ordinal());
     }
 
     private static int seconds(EditText field, int fallback) {
@@ -507,18 +520,4 @@ public class SettingsActivity extends Activity {
                 .show();
     }
 
-    public void allowBackgroundRunning(View view) {
-        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + getPackageName()));
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException e) {
-            // some vendor builds lack the direct dialog; the list screen always exists
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-        }
-    }
-
-    public void openDeveloperOptions(View view) {
-        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
-    }
 }

@@ -65,9 +65,9 @@ supplied with u-blox ZED-F9P GNSS module, connected through classic Bluetooth SP
 
 While the service runs it holds a partial wake lock and a Wi-Fi lock, and it is restarted by the system if the process is killed.
 Android and device makers still stop background apps to save battery, and **only the user can allow this**; the main
-screen shows the state and a button for the system dialog.
+screen shows the state and a link to the system dialog.
 
-1. Tap the battery warning on the main screen (or **Settings > System > Allow background running**) and accept (any Android 6+ device).
+1. Tap **Allow background running** on the main screen and accept (any Android 6+ device). When already allowed, tapping the status opens the system battery optimization list to manage or revoke the exemption.
 2. Settings > Apps > Here-ish > Battery: choose **Unrestricted** if offered.
 3. **Samsung (One UI):** Settings > Battery (Device care) > Background usage limits:
    turn off *Put unused apps to sleep* and add Here-ish to *Never sleeping apps*.
@@ -96,7 +96,9 @@ the tablet. The debug APK is signed with the local Android debug key; a release
 APK requires your own signing configuration.
 
 Open Here-ish and tap **Start service** to start it, then **Stop service** to
-stop it. Android 13 and later request notification permission; if denied, the
+stop it. Tap the mock location status on the main screen to open Android
+Developer options and select Here-ish as the mock location app; restart the
+service after changing that selection. Android 13 and later request notification permission; if denied, the
 service can still run, but its notification may only appear in Android's
 foreground-service task manager. The placeholder uses the Android 14+
 `specialUse` foreground-service type; a production implementation must choose
@@ -126,7 +128,16 @@ values are estimates, not survey-grade uncertainty measurements.
 ### NTRIP failover
 
 Primary and fallback casters use their own connection settings, credentials and
-GGA option. Connection and response timeouts are 30 seconds; an established
+GGA option. Each profile also has an expected minimum fix for the main screen
+(default RTK float for primary and DGNSS for fallback). The goal is a visual
+expectation only; it does not change failover or audio alerts or guarantee
+accuracy. The corrections indicator requires recent incoming data and a fresh
+GGA fix meeting the active profile's goal. Incoming bytes do not prove that the
+receiver accepted or used the corrections. The main view flags corrections as
+interrupted after 10 seconds without data; the client still uses its existing
+90-second idle timeout before reconnecting.
+
+Connection and response timeouts are 30 seconds; an established
 stream can be silent for 90 seconds before reconnecting. Transient DNS, network
 and idle failures are reported separately and retried with a 1–30 second
 backoff. Authentication rejection and unavailable mountpoints are reported as

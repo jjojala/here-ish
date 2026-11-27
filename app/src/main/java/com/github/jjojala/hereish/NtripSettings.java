@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.MountpointHealth;
+import com.github.jjojala.hereish.nmea.FixGoal;
 
 /** NTRIP settings in app-private preferences, with Keystore-encrypted credentials. */
 final class NtripSettings {
@@ -67,6 +68,22 @@ final class NtripSettings {
 
     boolean fallbackSendsPosition() {
         return prefs.getBoolean("fallback_send_gga", true);
+    }
+
+    FixGoal fixGoal(boolean fallback) {
+        String key = fallback ? "fallback_fix_goal" : "fix_goal";
+        String defaultValue = (fallback ? FixGoal.DGNSS : FixGoal.RTK_FLOAT).name();
+        try {
+            return FixGoal.valueOf(prefs.getString(key, defaultValue));
+        } catch (IllegalArgumentException e) {
+            android.util.Log.w("NtripSettings", "Unknown fix goal for " + key, e);
+            return fallback ? FixGoal.DGNSS : FixGoal.RTK_FLOAT;
+        }
+    }
+
+    void saveFixGoals(FixGoal primary, FixGoal fallback) {
+        prefs.edit().putString("fix_goal", primary.name())
+                .putString("fallback_fix_goal", fallback.name()).apply();
     }
 
     long poorFixTimeoutMs() {

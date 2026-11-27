@@ -39,7 +39,11 @@ public final class Freshness {
 
     /** True if never touched, or the last touch is older than the timeout. */
     public boolean isStale() {
-        long age = ageMs();
-        return age < 0 || age > timeoutMs;
+        return isStale(ageMs());
+    }
+
+    /** Tests a previously sampled age against the same freshness timeout. */
+    public boolean isStale(long ageMs) {
+        return ageMs < 0 || ageMs > timeoutMs;
     }
 }

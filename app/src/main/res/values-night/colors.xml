@@ -5,4 +5,6 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
 
 <resources>
     <color name="fix_warning">#FF8A80</color>
+    <color name="status_ok">#A5D6A7</color>
+    <color name="status_waiting">#FFCC80</color>
 </resources>

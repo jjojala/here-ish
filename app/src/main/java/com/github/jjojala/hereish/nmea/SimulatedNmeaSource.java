@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
  * north-east at a constant speed, starting near Helsinki. The fix type cycles
  * GNSS, DGNSS, RTK float, RTK fixed with matching accuracies, DOPs and used
  * satellites; satellites in view are reported for GPS, GLONASS, Galileo and BeiDou.
+ * Signal strength cycles independently through poor to excellent and back.
  */
 public final class SimulatedNmeaSource implements NmeaSource {
     private static final double START_LAT = 60.1699;
@@ -53,6 +54,8 @@ public final class SimulatedNmeaSource implements NmeaSource {
     private static final double[] HDOP = {1.2, 0.9, 0.8, 0.6};
     private static final String[] TALKERS = {"GP", "GL", "GA", "GB"};
     private static final String[] GSA_SYSTEM_IDS = {"1", "2", "3", "4"};
+    static final int SIGNAL_PHASE_SECONDS = 10;
+    private static final int[] SIGNAL_OFFSETS = {-18, -10, -4, 2, 8, 2, -4, -10};
 
     // {constellation index, id, elevation, azimuth}
     private static final int[][] SATELLITES = {
@@ -97,6 +100,7 @@ public final class SimulatedNmeaSource implements NmeaSource {
 
         // Higher fix types also use more constellations.
         int constellations = quality == 1 ? 2 : quality == 2 ? 3 : 4;
+        int signalOffset = SIGNAL_OFFSETS[(second / SIGNAL_PHASE_SECONDS) % SIGNAL_OFFSETS.length];
         int used = 0;
         int[][] state = new int[SATELLITES.length][];
         for (int i = 0; i < SATELLITES.length; i++) {
@@ -104,7 +108,8 @@ public final class SimulatedNmeaSource implements NmeaSource {
             int elevation = Math.max(0, Math.min(90,
                     sat[2] + (int) Math.round(10 * Math.sin(second / 100.0 + sat[1]))));
             int azimuth = (sat[3] + second / 10) % 360;
-            int snr = elevation < 5 ? -1 : Math.min(55, 22 + elevation * 2 / 5 + (sat[1] % 5));
+            int snr = elevation < 5 ? -1 : Math.max(1, Math.min(55,
+                    22 + elevation * 2 / 5 + (sat[1] % 5) + signalOffset));
             boolean inUse = snr >= 0 && elevation >= 10 && sat[0] < constellations;
             if (inUse) {
                 used++;

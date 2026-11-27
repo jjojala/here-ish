@@ -23,33 +23,57 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
         android:text="@string/no_fix" />
 
     <TextView
-        android:id="@+id/fix_age"
+        android:id="@+id/satellite_summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@color/fix_warning" />
+        android:paddingTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/receiver_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/fix_age"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/satellite_summary"
+        android:id="@+id/signal_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/ntrip_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/mock_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="8dp" />
-
-    <TextView
-        android:id="@+id/receiver_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="8dp" />
-
-    <TextView
-        android:id="@+id/ntrip_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:onClick="openDeveloperOptions"
         android:paddingTop="8dp" />
 
     <TextView
