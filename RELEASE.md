@@ -12,8 +12,12 @@ same signing certificate and every APK has a higher `versionCode`.
 
 ## 2. Prepare release
 
-From the release branch, update the changelog and set the release version in
-`app/build.gradle`:
+This step is normally performed on a release branch or on the feature branch
+once it is ready. It is not performed on ordinary feature branches during
+development.
+
+Update the changelog and set the fallback release version in `app/build.gradle`.
+For example:
 
 ```groovy
 def baseVersion = project.findProperty('app.versionName') ?: '0.5.3'
