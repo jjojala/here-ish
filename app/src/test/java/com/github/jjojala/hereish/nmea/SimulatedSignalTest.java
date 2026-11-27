@@ -20,8 +20,12 @@ public class SimulatedSignalTest {
                 GnssFix parsed = parser.feed(sentence);
                 if (parsed != null) fix = parsed;
             }
-            assertNotNull(fix);
-            levels[Satellite.signalLevel(fix.satellitesInView)] = true;
+            if (SimulatedNmeaSource.quality(second) == 0) {
+                org.junit.Assert.assertNull(fix);
+            } else {
+                assertNotNull(fix);
+                levels[Satellite.signalLevel(fix.satellitesInView)] = true;
+            }
         }
         for (int level = 1; level <= 5; level++) {
             assertTrue("missing simulated signal level " + level, levels[level]);
