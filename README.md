@@ -11,6 +11,10 @@ This app therefore tends to be particularly usefull for orienteering mappers, wi
 See [ARCHITECTURE.MD](ARCHITECTURE.MD) for the component and key-class views,
 runtime data flows and architectural constraints.
 
+Contributors should read [CONTRIBUTING.md](CONTRIBUTING.md). Release maintainers
+should follow [RELEASE.md](RELEASE.md). User-visible changes are tracked in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 Here-ish is free software, licensed under the **GNU General Public License,

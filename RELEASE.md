@@ -1,0 +1,49 @@
+# Release process
+
+## 1. Develop
+
+Create a feature/fix branch from `main`. CI may build a signed snapshot using:
+
+- `versionName`: `<base>-SNAPSHOT-<short git sha>`
+- `versionCode`: a monotonic CI run/build number
+
+Snapshot builds may be replaced without uninstalling only when all builds use the
+same signing certificate and every APK has a higher `versionCode`.
+
+## 2. Prepare release
+
+From the release branch, update the changelog and run:
+
+```bash
+scripts/prepare-release.sh 0.5.2 6
+scripts/verify-release.sh
+git diff
+```
+
+The version code must be higher than every previous snapshot and published release.
+The script does not create a tag or publish an APK.
+
+Open a release PR and merge it only after CI and field testing pass.
+
+## 3. Tag and publish
+
+After the release commit is on `main`:
+
+```bash
+git switch main
+git pull --ff-only
+git tag -a v0.5.2 -m "Here-ish 0.5.2"
+git push origin v0.5.2
+```
+
+CI should build and sign the tagged APK, verify the Gradle version against the
+tag, attach the APK to a GitHub Release, and publish release notes.
+
+Do not edit `app/build.gradle` or re-tag after the tagged build is created.
+
+## 4. Fixes
+
+Create a fix branch from the latest released tag or `main`. Add a patch release
+entry, increment `versionCode`, set the next `versionName`, merge, and tag.
+
+Documentation-only and CI-only changes do not require a version bump or tag.
