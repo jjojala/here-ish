@@ -14,7 +14,7 @@ if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
 fi
 
 GRADLE_FILE="app/build.gradle"
-python3 - "$GRADLE_FILE" "$VERSION_NAME" <<'PY'
+VERSION_CODE=$(python3 - "$GRADLE_FILE" "$VERSION_NAME" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -30,17 +30,14 @@ code_pattern = re.compile(
     r"(versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: ')[^']+"
 )
 
-code_match = code_pattern.search(text)
+code_match = re.search(
+    r"versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: '([0-9]+)'",
+    text,
+)
 if not code_match:
     raise SystemExit("Could not find the current fallback versionCode")
 
-current_code_text = re.search(r": '[^']+'", code_match.group(0))
-if not current_code_text:
-    raise SystemExit("Could not read the current fallback versionCode")
-
-current_code = int(code_match.group(0).rsplit("'", 1)[-1])
-next_code = current_code + 1
-
+next_code = int(code_match.group(1)) + 1
 text, count_name = name_pattern.subn(
     lambda match: match.group(1) + version_name + match.group(2),
     text,
@@ -55,18 +52,6 @@ if count_name != 1 or count_code != 1:
 
 path.write_text(text)
 print(next_code)
-PY
-
-VERSION_CODE=$(python3 - "$GRADLE_FILE" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-text = Path(sys.argv[1]).read_text()
-match = re.search(r"versionCode\(\(project\.findProperty\('app\.versionCode'\) \?: '([0-9]+)'", text)
-if not match:
-    raise SystemExit("Could not read the updated fallback versionCode")
-print(match.group(1))
 PY
 )
 
