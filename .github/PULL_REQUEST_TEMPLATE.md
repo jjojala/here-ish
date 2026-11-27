@@ -4,9 +4,18 @@
 
 ## Changelog
 
-<!-- Use one or more: Added, Changed, Fixed, Removed, Known limitations -->
+<!--
+Include this section only for user-visible changes.
+For documentation, CI, refactoring, tests, or other internal-only PRs, remove
+this section or write "Not applicable". Do not add implementation details.
+Use one or more: Added, Changed, Fixed, Removed, Known limitations.
+-->
 
-- 
+- [ ] Not applicable
+- [ ] Added:
+- [ ] Changed:
+- [ ] Fixed:
+- [ ] Removed:
 
 ## Testing
 

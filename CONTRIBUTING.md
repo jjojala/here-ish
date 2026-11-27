@@ -8,8 +8,10 @@
 
 ## Pull requests
 
-Use the PR template and include a concise changelog summary. The summary is used
-for release notes and should describe user-visible behavior, not implementation detail.
+Use the PR template and include a concise changelog summary only for user-visible
+changes. The summary is used for release notes and should describe behavior, not
+implementation detail. Documentation, CI, tests, and refactoring PRs have no
+changelog entry unless they also deliver a user-visible change.
 
 ## Snapshot builds
 
@@ -21,5 +23,5 @@ CI normally supplies `app.snapshotSha` and `app.versionCode` as Gradle propertie
 ## Release changes
 
 Before a release, use `scripts/prepare-release.sh` to set `versionName` and
-`versionCode`, then open a release PR. The release PR must include the changelog
-entry and pass CI.
+`versionCode`, then open a release PR. The release PR must include applicable
+changelog entries and pass CI.
