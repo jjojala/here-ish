@@ -22,6 +22,6 @@ CI normally supplies `app.snapshotSha` and `app.versionCode` as Gradle propertie
 
 ## Release changes
 
-Before a release, use `scripts/prepare-release.sh` to set `versionName` and
-`versionCode`, then open a release PR. The release PR must include applicable
-changelog entries and pass CI.
+Before a release, use `scripts/prepare-release.sh <versionName>` to set the
+release name and increment `versionCode`, then open a release PR. The release PR
+must include applicable changelog entries and pass CI.

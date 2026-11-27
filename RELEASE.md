@@ -15,13 +15,14 @@ same signing certificate and every APK has a higher `versionCode`.
 From the release branch, update the changelog and run:
 
 ```bash
-scripts/prepare-release.sh 0.5.2 6
+scripts/prepare-release.sh 0.5.3
 scripts/verify-release.sh
 git diff
 ```
 
-The version code must be higher than every previous snapshot and published release.
-The script does not create a tag or publish an APK.
+The script sets `versionName` and increments the fallback `versionCode` by one.
+The resulting code must be higher than every previous snapshot and published
+release. The script does not create a tag or publish an APK.
 
 Open a release PR and merge it only after CI and field testing pass.
 
@@ -32,8 +33,8 @@ After the release commit is on `main`:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v0.5.2 -m "Here-ish 0.5.2"
-git push origin v0.5.2
+git tag -a v0.5.3 -m "Here-ish 0.5.3"
+git push origin v0.5.3
 ```
 
 CI should build and sign the tagged APK, verify the Gradle version against the
@@ -44,6 +45,7 @@ Do not edit `app/build.gradle` or re-tag after the tagged build is created.
 ## 4. Fixes
 
 Create a fix branch from the latest released tag or `main`. Add a patch release
-entry, increment `versionCode`, set the next `versionName`, merge, and tag.
+entry, let `prepare-release.sh` increment `versionCode`, set the next
+`versionName`, merge, and tag.
 
 Documentation-only and CI-only changes do not require a version bump or tag.
