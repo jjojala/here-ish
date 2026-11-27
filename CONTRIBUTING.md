@@ -22,6 +22,14 @@ CI normally supplies `app.snapshotSha` and `app.versionCode` as Gradle propertie
 
 ## Release changes
 
-Before a release, use `scripts/prepare-release.sh <versionName>` to set the
-release name and increment `versionCode`, then open a release PR. The release PR
-must include applicable changelog entries and pass CI.
+Before a release, update `app/build.gradle` to set the fallback
+`app.versionName` value and raise the fallback `app.versionCode` value. For
+example, a `0.6.0` release may set `baseVersion` to `0.6.0` and increment the
+fallback `versionCode` by one.
+
+You can make those two updates automatically with
+`scripts/prepare-release.sh 0.6.0`, then run `scripts/verify-release.sh` and
+review `git diff`. CI properties for `app.versionName` and `app.versionCode`
+can override the Gradle fallback values.
+
+The release PR must include applicable changelog entries and pass CI.
