@@ -83,13 +83,15 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort | tail -1)
+          UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | sort | head -1)
+          test -n "$UNSIGNED_APK"
           "$APKSIGNER" sign \
             --ks "$PWD/here-ish-release.jks" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
             --key-pass "pass:$ANDROID_KEY_PASSWORD" \
             --out app/build/outputs/apk/release/app-release-signed.apk \
-            app/build/outputs/apk/release/app-release.apk
+            "$UNSIGNED_APK"
           mv app/build/outputs/apk/release/app-release-signed.apk \
             app/build/outputs/apk/release/app-release.apk
 
@@ -147,13 +149,15 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort | tail -1)
+          UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | sort | head -1)
+          test -n "$UNSIGNED_APK"
           "$APKSIGNER" sign \
             --ks "$PWD/here-ish-release.jks" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
             --key-pass "pass:$ANDROID_KEY_PASSWORD" \
             --out app/build/outputs/apk/release/app-release-signed.apk \
-            app/build/outputs/apk/release/app-release.apk
+            "$UNSIGNED_APK"
           mv app/build/outputs/apk/release/app-release-signed.apk \
             app/build/outputs/apk/release/app-release.apk \
             -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
