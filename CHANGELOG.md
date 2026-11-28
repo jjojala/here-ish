@@ -10,6 +10,12 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
+## 2.5.5
+
+### Fixed
+- Fixed APK build issue preventing installation on same devices
+- Release artifact name change to here-ish-<version>.apk
+
 ## 2.5.4
 
 ### Added
