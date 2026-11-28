@@ -72,7 +72,11 @@ jobs:
         run: |
           ./gradlew --no-daemon assembleRelease \
             -Papp.snapshotSha="${GITHUB_SHA::7}" \
-            -Papp.versionCode="${{ github.run_number }}"
+            -Papp.versionCode="${{ github.run_number }}" \
+            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
       - name: Verify snapshot APK signature
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && github.ref_type != 'tag' }}
@@ -119,7 +123,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleRelease \
+            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
       - name: Verify tagged APK signature
         if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
