@@ -65,17 +65,21 @@ jobs:
       - name: Build signed snapshot APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && github.ref_type != 'tag' }}
         env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/here-ish-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew --no-daemon assembleRelease \
             -Papp.snapshotSha="${GITHUB_SHA::7}" \
-            -Papp.versionCode="${{ github.run_number }}" \
-            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            -Papp.versionCode="${{ github.run_number }}"
+
+      - name: Verify snapshot APK signature
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && github.ref_type != 'tag' }}
+        run: |
+          jarsigner -verify -certs app/build/outputs/apk/release/app-release.apk
+          unzip -l app/build/outputs/apk/release/app-release.apk |
+            grep -E 'META-INF/(.*)\.(RSA|DSA|EC)$'
 
       - name: Verify snapshot version
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && github.ref_type != 'tag' }}
@@ -110,15 +114,19 @@ jobs:
       - name: Build signed tagged release APK
         if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/here-ish-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon assembleRelease \
-            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Verify tagged APK signature
+        if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          jarsigner -verify -certs app/build/outputs/apk/release/app-release.apk
+          unzip -l app/build/outputs/apk/release/app-release.apk |
+            grep -E 'META-INF/(.*)\.(RSA|DSA|EC)$'
 
       - name: Verify tagged APK version
         if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
