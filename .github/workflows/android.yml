@@ -159,11 +159,7 @@ jobs:
             --out app/build/outputs/apk/release/app-release-signed.apk \
             "$UNSIGNED_APK"
           mv app/build/outputs/apk/release/app-release-signed.apk \
-            app/build/outputs/apk/release/app-release.apk \
-            -Pandroid.injected.signing.store.file="$PWD/here-ish-release.jks" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            app/build/outputs/apk/release/app-release.apk
 
       - name: Verify tagged APK signature
         if: ${{ github.ref_type == 'tag' && env.ANDROID_KEYSTORE_BASE64 != '' }}
