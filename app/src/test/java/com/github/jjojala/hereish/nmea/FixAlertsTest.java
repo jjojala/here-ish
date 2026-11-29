@@ -43,4 +43,65 @@ public class FixAlertsTest {
         assertEquals(NONE, a.onFix(1, 20_000));  // recovered, worse type: not a degradation
         assertEquals(LOST, a.onStale(30_000));   // lost again: alert immediately
     }
+
+    @Test
+    public void targetAlertsOnlyOnCrossingBelowAnAchievedGoal() {
+        FixAlerts a = new FixAlerts();
+        a.setGoal(FixGoal.RTK_FLOAT);
+        assertEquals(NONE, a.onFix(1, 0));
+        assertEquals(NONE, a.onFix(2, 1_000));
+        assertEquals(NONE, a.onFix(1, 2_000));
+        assertEquals(NONE, a.onFix(5, 3_000));
+        assertEquals(NONE, a.onFix(4, 4_000));
+        assertEquals(NONE, a.onFix(5, 5_000));
+        assertEquals(DEGRADED, a.onFix(2, 6_000));
+        assertEquals(NONE, a.onFix(1, 7_000));
+        assertEquals(NONE, a.onFix(5, 7_500));
+        assertEquals(DEGRADED, a.onFix(2, 8_000));
+    }
+
+    @Test
+    public void switchingCasterStartsNewAssessmentEvenForSameGoal() {
+        FixAlerts a = new FixAlerts();
+        a.setGoal(FixGoal.RTK_FIXED);
+        a.onFix(4, 0);
+        a.setGoal(FixGoal.DGNSS);
+        assertEquals(NONE, a.onFix(1, 1_000));
+        assertEquals(NONE, a.onFix(2, 2_000));
+        assertEquals(DEGRADED, a.onFix(1, 3_000));
+        a.onFix(2, 4_000);
+        a.setGoal(FixGoal.DGNSS);
+        assertEquals(NONE, a.onFix(1, 5_000));
+        a.setGoal(FixGoal.RTK_FIXED);
+        assertEquals(NONE, a.onFix(2, 6_000));
+        assertEquals(NONE, a.onFix(4, 7_000));
+        assertEquals(DEGRADED, a.onFix(5, 8_000));
+    }
+
+    @Test
+    public void targetUsesFreshGgaNotCachedQualityFromRmc() {
+        FixAlerts a = new FixAlerts();
+        a.setGoal(FixGoal.RTK_FLOAT);
+        assertEquals(NONE, a.onFix(4, 0, false));
+        assertEquals(NONE, a.onFix(2, 1_000, true));
+        assertEquals(NONE, a.onFix(5, 2_000, true));
+        assertEquals(NONE, a.onFix(1, 3_000, false));
+        assertEquals(DEGRADED, a.onFix(1, 4_000, true));
+    }
+
+    @Test
+    public void targetDoesNotChangeLostFixAlarmOrAlertOnStaleRecovery() {
+        FixAlerts a = new FixAlerts();
+        a.setGoal(FixGoal.RTK_FIXED);
+        assertEquals(NONE, a.onStale(0));
+        a.onFix(1, 1_000);
+        assertEquals(LOST, a.onStale(7_000));
+        assertEquals(NONE, a.onStale(8_000));
+        assertEquals(LOST, a.onStale(17_000));
+        assertEquals(NONE, a.onFix(4, 18_000));
+        assertEquals(LOST, a.onStale(24_000));
+        assertEquals(NONE, a.onFix(1, 25_000));
+        assertEquals(NONE, a.onFix(2, 26_000));
+        assertEquals(NONE, a.onFix(1, 27_000));
+    }
 }

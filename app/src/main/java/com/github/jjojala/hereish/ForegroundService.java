@@ -256,6 +256,9 @@ public class ForegroundService extends Service {
         mockPublisher.setAvailable(false);
 
         NtripSettings settings = new NtripSettings(this);
+        if (settings.isEnabled()) {
+            alerts.setGoal(settings.fixGoal(false));
+        }
         NtripConfig ntripConfig = settings.load();
         NtripConfig fallbackConfig = settings.loadFallback();
         boolean fallbackAvailable = settings.isFallbackEnabled()
@@ -315,6 +318,9 @@ public class ForegroundService extends Service {
     private void startNtrip(NtripConfig config, boolean shouldSendPosition) {
         int generation = ++ntripGeneration;
         boolean fallback = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK;
+        if (fallback != activeFallback) {
+            alerts.setGoal(new NtripSettings(this).fixGoal(fallback));
+        }
         activeFallback = fallback;
         correctionConnection = NtripClient.State.CONNECTING;
         correctionDetail = null;
@@ -553,6 +559,7 @@ public class ForegroundService extends Service {
 
     private void onFix(GnssFix fix, long receivedAt, boolean gga) {
         latestFix = fix;
+        alert(alerts.onFix(fix.quality, SystemClock.elapsedRealtime(), gga));
         if (gga) {
             ntripFixFreshness.touchAt(receivedAt);
             hasGgaFix = true;
@@ -562,7 +569,6 @@ public class ForegroundService extends Service {
         if (!Double.isNaN(fix.latitude) && !Double.isNaN(fix.longitude)) {
             new NtripSettings(this).saveReferencePosition(fix.latitude, fix.longitude);
         }
-        alert(alerts.onFix(fix.quality, SystemClock.elapsedRealtime()));
         fixFreshness.touchAt(receivedAt);
         staleShown = false;
         mockPublisher.publish(fix);
