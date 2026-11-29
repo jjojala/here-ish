@@ -128,12 +128,16 @@ values are estimates, not survey-grade uncertainty measurements.
 ### NTRIP failover
 
 Primary and fallback casters use their own connection settings, credentials and
-GGA option. Each profile also has an expected minimum fix for the main screen
-(default RTK float for primary and DGNSS for fallback). The goal is a visual
-expectation only; it does not change failover or audio alerts or guarantee
-accuracy. The corrections indicator requires recent incoming data and a fresh
-GGA fix meeting the active profile's goal. Incoming bytes do not prove that the
-receiver accepted or used the corrections. The main view flags corrections as
+GGA option. Each profile also has an expected minimum fix
+(default RTK float for primary and DGNSS for fallback). With NTRIP enabled,
+the short degradation alert sounds once when a fresh GGA fix drops below the
+active caster's previously achieved goal. Startup and caster changes begin a
+new assessment, and a stale-fix alarm is unaffected. With NTRIP disabled,
+the existing alerts for any degradation remain in effect. The goal does not
+change failover or guarantee accuracy. The corrections indicator requires
+recent incoming data and a fresh GGA fix meeting the active profile's goal.
+Incoming bytes do not prove that the receiver accepted or used the corrections.
+The main view flags corrections as
 interrupted after 10 seconds without data; the client still uses its existing
 90-second idle timeout before reconnecting.
 

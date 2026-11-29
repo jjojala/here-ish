@@ -4,9 +4,8 @@
 package com.github.jjojala.hereish.nmea;
 
 /**
- * Decides when to alert the user about the fix: a short alert when the fix type
- * degrades (e.g. RTK fixed to float), and a repeating one while the fix is lost.
- * Recovery is silent.
+ * Decides when to alert about fix degradation or target loss, and repeats an
+ * alert while the fix is lost. Recovery is silent.
  */
 public final class FixAlerts {
     public enum Alert { NONE, DEGRADED, LOST }
@@ -18,6 +17,14 @@ public final class FixAlerts {
     private long lastDegradedMs = Long.MIN_VALUE / 2;
     private long lastLostMs = Long.MIN_VALUE / 2;
     private boolean lost;
+    private FixGoal goal;
+    private boolean goalAchieved;
+
+    /** Select a caster goal, resetting its assessment even if the goal is unchanged. */
+    public void setGoal(FixGoal goal) {
+        this.goal = goal;
+        goalAchieved = false;
+    }
 
     /** Quality rank of a GGA fix quality: RTK fixed > RTK float > DGNSS > GNSS > others. */
     static int rank(int quality) {
@@ -32,11 +39,25 @@ public final class FixAlerts {
 
     /** Call for every valid fix. */
     public Alert onFix(int quality, long nowMs) {
+        return onFix(quality, nowMs, true);
+    }
+
+    /** Only GGA fixes provide a fresh quality observation for a configured goal. */
+    public Alert onFix(int quality, long nowMs, boolean gga) {
         int newRank = rank(quality);
-        boolean degraded = !lost && rank >= 0 && newRank < rank;
+        boolean degraded;
+        if (goal == null) {
+            degraded = !lost && rank >= 0 && newRank < rank;
+        } else if (gga) {
+            boolean meets = goal.meets(quality);
+            degraded = !lost && goalAchieved && !meets;
+            goalAchieved = meets;
+        } else {
+            degraded = false;
+        }
         lost = false;
         rank = newRank;
-        if (degraded && nowMs - lastDegradedMs >= DEGRADED_MIN_INTERVAL_MS) {
+        if (degraded && (goal != null || nowMs - lastDegradedMs >= DEGRADED_MIN_INTERVAL_MS)) {
             lastDegradedMs = nowMs;
             return Alert.DEGRADED;
         }
@@ -48,6 +69,7 @@ public final class FixAlerts {
         if (rank < 0) {
             return Alert.NONE; // never had a fix, nothing was lost
         }
+        goalAchieved = false;
         if (!lost || nowMs - lastLostMs >= LOST_REPEAT_MS) {
             lost = true;
             lastLostMs = nowMs;
