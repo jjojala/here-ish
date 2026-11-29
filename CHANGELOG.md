@@ -10,6 +10,12 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
+## 0.5.6
+
+### Changed
+
+- Fix degradation alerts now sound when the active NTRIP caster's configured fix target is lost, rather than for every quality drop.
+
 ## 2.5.5
 
 ### Fixed
