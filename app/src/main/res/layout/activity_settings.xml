@@ -127,12 +127,25 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:onClick="refreshMountpoints"
             android:text="@string/ntrip_refresh_mountpoints" />
 
-        <Button
-            android:id="@+id/ntrip_add_mountpoints"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:onClick="addPrimaryMountpoints"
-            android:text="@string/ntrip_add_mountpoints" />
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/ntrip_add_mountpoints"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:onClick="addPrimaryMountpoints"
+                android:text="@string/ntrip_add_mountpoints" />
+            <Button
+                android:id="@+id/ntrip_evaluate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:onClick="evaluatePrimary"
+                android:text="@string/evaluation_button" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/ntrip_selected_mountpoints"
@@ -232,12 +245,25 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:onClick="refreshFallbackMountpoints"
             android:text="@string/ntrip_refresh_mountpoints" />
 
-        <Button
-            android:id="@+id/ntrip_fallback_add_mountpoints"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:onClick="addFallbackMountpoints"
-            android:text="@string/ntrip_add_mountpoints" />
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/ntrip_fallback_add_mountpoints"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:onClick="addFallbackMountpoints"
+                android:text="@string/ntrip_add_mountpoints" />
+            <Button
+                android:id="@+id/ntrip_fallback_evaluate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:onClick="evaluateFallback"
+                android:text="@string/evaluation_button" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/ntrip_fallback_selected_mountpoints"

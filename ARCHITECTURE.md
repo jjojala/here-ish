@@ -137,7 +137,7 @@ All production Java code is under
 
 | Area | Main classes | Responsibility |
 |---|---|---|
-| Android entry points | `MainActivity`, `SettingsActivity`, `ForegroundService` | Permissions, controls, settings, bound status API and foreground lifecycle. Declared in `app\src\main\AndroidManifest.xml`. |
+| Android entry points | `MainActivity`, `SettingsActivity`, `ForegroundService`, `EvaluationService` | Permissions, controls, settings, bound status API, normal foreground operation and temporary mountpoint evaluation. Declared in `app\src\main\AndroidManifest.xml`. |
 | Receiver input (`nmea` and root package) | `StreamNmeaSource`, `GnssTransport`, `BluetoothSppTransport`, `TcpTransport`, `SimulatedTransport` | Bidirectional connections, line extraction, reconnect backoff and stalled-stream detection. |
 | Fix model (`nmea`) | `NmeaParser`, `GnssFix`, `Satellite`, `Freshness` | Checksum validation, merging position/accuracy/satellite sentences, immutable snapshots and monotonic age tracking. |
 | Corrections (`ntrip`) | `NtripClient`, `RtcmSink`, `NtripFailoverPolicy`, sourcetable and mountpoint classes | Caster protocol, optional TLS/GGA, retries, ordered candidates and primary/fallback decisions. |
@@ -180,6 +180,14 @@ not pushed as a complete live reconfiguration; restarting the service
 reloads them. Caster switches also reread relevant NTRIP settings.
 Sourcetable refreshes run on separate worker threads and update the settings
 UI on the main thread.
+
+Mountpoint evaluation runs only while the normal service is stopped. The
+settings screen starts a separate temporary foreground service using saved
+receiver and profile settings; it forwards corrections but never publishes mock
+locations. A plain Java evaluation model checks fresh, distinct GGA fixes and
+fresh correction data against the reference point. Leaving Settings cancels the
+service and discards partial results; approving the completed suggestion changes
+the on-screen list until the user saves it.
 
 ## Architectural constraints
 

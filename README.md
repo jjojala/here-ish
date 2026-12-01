@@ -234,6 +234,31 @@ but does not exclude candidates by distance. Sourcetable coordinates and
 network/VRS coverage do not establish a universal distance limit or guaranteed
 accuracy, so prolonged poor GGA quality drives switching instead.
 
+### Evaluate selected mountpoints
+
+With the normal service stopped, save the receiver and profile settings first.
+In Settings, **Evaluate** tests the saved list for that profile using a real TCP
+or Bluetooth receiver. Enter the stationary antenna position in WGS 84-compatible
+decimal latitude and longitude and confirm the antenna is at the reference
+point. Use coordinates for the antenna itself, not an uncorrected survey mark.
+No elevation comparison is made.
+
+The temporary foreground evaluation connects mountpoints one at a time; it does
+not publish mock locations or run normal failover. Each attempt has up to two
+minutes to connect and reach the profile's fix goal, including a 30-second
+settling period. After fresh corrections and a fresh goal-meeting fix, it
+measures for two minutes. It samples at most one distinct GGA epoch per second.
+Success requires at least 90% of the measurement time with fresh corrections
+and a fresh goal-meeting fix, plus at least 60 distinct samples.
+
+The suggested order puts successful mountpoints first by their 95th-percentile
+horizontal error; unsuccessful ones retain their previous relative order.
+Review the session-only results and approve the suggestion if desired, then
+Save to persist it. Cancel or leave Settings to stop the evaluation and discard
+partial results. The service stops after completion. These short sequential
+measurements depend on environmental and receiver conditions and are not a
+guarantee of accuracy; they do not prove the receiver used the corrections.
+
 The JVM tests exercise delayed responses and intermittent data, dropped
 connections, temporary DNS errors and silent streams using local casters.
 For field acceptance, repeat with real mobile connectivity or a network
