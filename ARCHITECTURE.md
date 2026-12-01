@@ -140,7 +140,7 @@ All production Java code is under
 | Android entry points | `MainActivity`, `SettingsActivity`, `ForegroundService` | Permissions, controls, settings, bound status API and foreground lifecycle. Declared in `app\src\main\AndroidManifest.xml`. |
 | Receiver input (`nmea` and root package) | `StreamNmeaSource`, `GnssTransport`, `BluetoothSppTransport`, `TcpTransport`, `SimulatedTransport` | Bidirectional connections, line extraction, reconnect backoff and stalled-stream detection. |
 | Fix model (`nmea`) | `NmeaParser`, `GnssFix`, `Satellite`, `Freshness` | Checksum validation, merging position/accuracy/satellite sentences, immutable snapshots and monotonic age tracking. |
-| Corrections (`ntrip`) | `NtripClient`, `RtcmSink`, `NtripFailoverPolicy`, sourcetable and mountpoint classes | Caster protocol, optional TLS/GGA, retries, candidate ranking and primary/fallback decisions. |
+| Corrections (`ntrip`) | `NtripClient`, `RtcmSink`, `NtripFailoverPolicy`, sourcetable and mountpoint classes | Caster protocol, optional TLS/GGA, retries, ordered candidates and primary/fallback decisions. |
 | Android output and feedback | `MockLocationPublisher`, `LocationAccuracy`, `StatusText`, `FixAlerts`, `AlertPlayer`, `KeepAlive` | Mock GPS adaptation, consistent diagnostics, audible fix-loss/degradation alerts and power locks. |
 | Persistence | `GnssSettings`, `NtripSettings`, `AlertSettings`, `CredentialStore` | App-private preferences, cached sourcetables, reference position, mountpoint health and encrypted credentials. |
 
@@ -191,9 +191,9 @@ UI on the main thread.
   actual caster bytes drive failover; a fallback-derived fix can authorize a
   primary trial but cannot by itself prove primary recovery.
 - **Policy is separate from I/O:** `NtripFailoverPolicy` returns actions;
-  `ForegroundService` executes them. `MountpointSelector` ranks cached
-  candidates using metadata, position and health history; it does not open
-  connections. The explicitly configured primary is retained first.
+  `ForegroundService` executes them. Each profile's explicitly selected,
+  user-ordered mountpoints are the only connection candidates; sourcetable
+  distance sorting is for browsing and does not change their order.
 - **Android integration stays at the edges:** transports, activities,
   persistence, publication and power/audio adapters handle platform APIs.
   Parsing, models, selection and policy are plain Java and can be exercised

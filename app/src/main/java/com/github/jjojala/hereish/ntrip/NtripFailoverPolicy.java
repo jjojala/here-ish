@@ -6,7 +6,7 @@ package com.github.jjojala.hereish.ntrip;
 /** Decision helper for switching between primary and fallback NTRIP casters. */
 public final class NtripFailoverPolicy {
     public enum Source { PRIMARY, FALLBACK }
-    public enum Action { NONE, USE_FALLBACK, USE_PRIMARY }
+    public enum Action { NONE, USE_NEXT_MOUNTPOINT, RESTART_MOUNTPOINTS, USE_FALLBACK, USE_PRIMARY }
 
     private static final long MIN_RETRY_MS = 120_000;
     private static final long MAX_RETRY_MS = 900_000;
@@ -48,6 +48,15 @@ public final class NtripFailoverPolicy {
      * rate-limited by an exponential delay so that the caster is never hammered.
      */
     public Action observeFix(int quality, long nowMs) {
+        return observeFix(quality, nowMs, false);
+    }
+
+    public Action observeFix(int quality, long nowMs, boolean hasNextMountpoint) {
+        return observeFix(quality, nowMs, hasNextMountpoint, false);
+    }
+
+    public Action observeFix(int quality, long nowMs, boolean hasNextMountpoint,
+                             boolean hasMultipleMountpoints) {
         int minimum = source == Source.PRIMARY ? primaryMinQuality : fallbackMinQuality;
         boolean good = qualityRank(quality) >= minimum && streamAvailable;
         if (good) {
@@ -60,12 +69,25 @@ public final class NtripFailoverPolicy {
         boolean goodStable = goodSinceMs >= 0 && nowMs - goodSinceMs >= stableMs;
         boolean poorTimedOut = poorSinceMs >= 0 && nowMs - poorSinceMs >= poorTimeoutMs;
 
+        if (poorTimedOut && hasNextMountpoint) {
+            candidateChanged(nowMs);
+            return Action.USE_NEXT_MOUNTPOINT;
+        }
         if (source == Source.PRIMARY) {
             if (goodStable) retryDelayMs = MIN_RETRY_MS;
-            return fallbackAvailable && poorTimedOut ? switchToFallback(nowMs) : Action.NONE;
+            if (fallbackAvailable && poorTimedOut) return switchToFallback(nowMs);
+            if (poorTimedOut && hasMultipleMountpoints) {
+                candidateChanged(nowMs);
+                return Action.RESTART_MOUNTPOINTS;
+            }
+            return Action.NONE;
         }
         if (nowMs >= primaryRetryAtMs && (sourceFailed || goodStable || poorTimedOut)) {
             return switchToPrimary(nowMs);
+        }
+        if (poorTimedOut && hasMultipleMountpoints) {
+            candidateChanged(nowMs);
+            return Action.RESTART_MOUNTPOINTS;
         }
         return Action.NONE;
     }
@@ -79,8 +101,16 @@ public final class NtripFailoverPolicy {
     }
 
     public Action connectionFailed(boolean fatal, long nowMs) {
+        return connectionFailed(fatal, nowMs, false);
+    }
+
+    public Action connectionFailed(boolean fatal, long nowMs, boolean hasNextMountpoint) {
         streamUnavailable();
         boolean exhausted = fatal || ++failures >= TRANSIENT_FAILURE_LIMIT;
+        if (exhausted && hasNextMountpoint) {
+            candidateChanged(nowMs);
+            return Action.USE_NEXT_MOUNTPOINT;
+        }
         if (source == Source.FALLBACK) {
             if (exhausted) sourceFailed = true;
             return Action.NONE;
@@ -91,7 +121,7 @@ public final class NtripFailoverPolicy {
     /** Move to another candidate first; fail over when the primary candidates are exhausted. */
     public Action mountpointUnavailable(boolean hasNext, boolean fatal, long nowMs) {
         if (hasNext) {
-            streamUnavailable();
+            candidateChanged(nowMs);
             return Action.NONE;
         }
         return connectionFailed(fatal || source == Source.PRIMARY, nowMs);
@@ -102,6 +132,16 @@ public final class NtripFailoverPolicy {
         streamAvailable = false;
         streamSinceMs = -1;
         goodSinceMs = -1;
+    }
+
+    public void candidateChanged(long nowMs) {
+        restartCandidates(nowMs);
+        failures = 0;
+    }
+
+    public void restartCandidates(long nowMs) {
+        streamUnavailable();
+        poorSinceMs = nowMs;
     }
 
     private Action switchToFallback(long nowMs) {

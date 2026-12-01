@@ -9,6 +9,72 @@ import org.junit.Test;
 
 public class NtripFailoverPolicyTest {
     @Test
+    public void poorFixTriesEachMountpointForFullTimeoutBeforeFailover() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 3, 2);
+        policy.streamReceived(0);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(2, 0, true, true));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(2, 59_999, true, true));
+        assertEquals(NtripFailoverPolicy.Action.USE_NEXT_MOUNTPOINT,
+                policy.observeFix(2, 60_000, true, true));
+        policy.streamReceived(60_001);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(2, 119_999, false, true));
+        assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK,
+                policy.observeFix(2, 120_000, false, true));
+    }
+
+    @Test
+    public void fallbackTriesItsNextMountpointBeforePrimaryTrial() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 3, 2);
+        policy.connectionFailed(true, 0);
+        policy.streamReceived(1);
+        policy.observeFix(1, 1, true, true);
+        assertEquals(NtripFailoverPolicy.Action.USE_NEXT_MOUNTPOINT,
+                policy.observeFix(1, 120_000, true, true));
+        policy.streamReceived(120_001);
+        assertEquals(NtripFailoverPolicy.Action.NONE,
+                policy.observeFix(1, 179_999, false, true));
+        assertEquals(NtripFailoverPolicy.Action.USE_PRIMARY,
+                policy.observeFix(1, 180_000, false, true));
+    }
+
+    @Test
+    public void exhaustedCandidatesRetryInOrderWithoutFallbackOrBeforePrimaryRetry() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 3, 2);
+        policy.observeFix(0, 0, false, true);
+        assertEquals(NtripFailoverPolicy.Action.RESTART_MOUNTPOINTS,
+                policy.observeFix(0, 60_000, false, true));
+        assertEquals(NtripFailoverPolicy.Action.NONE,
+                policy.observeFix(0, 60_001, true, true));
+
+        NtripFailoverPolicy fallback = new NtripFailoverPolicy(true, 10_000, 120_000, 3, 2);
+        fallback.connectionFailed(true, 0);
+        fallback.observeFix(0, 1, false, true);
+        assertEquals(NtripFailoverPolicy.Action.RESTART_MOUNTPOINTS,
+                fallback.observeFix(0, 10_001, false, true));
+    }
+
+    @Test
+    public void connectionFailuresTryRemainingCandidateFirst() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 3, 2);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.connectionFailed(false, 0, true));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.connectionFailed(false, 1, true));
+        assertEquals(NtripFailoverPolicy.Action.USE_NEXT_MOUNTPOINT,
+                policy.connectionFailed(false, 2, true));
+        assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK,
+                policy.connectionFailed(true, 3, false));
+    }
+
+    @Test
+    public void failedFallbackRemainsEligibleForPrimaryTrialAfterRestartingCandidates() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 300_000, 120_000, 3, 2);
+        policy.connectionFailed(true, 0);
+        policy.mountpointUnavailable(false, true, 1);
+        policy.restartCandidates(30_001);
+        assertEquals(NtripFailoverPolicy.Action.USE_PRIMARY,
+                policy.observeFix(0, 120_000, false, true));
+    }
+
+    @Test
     public void poorFixSwitchesAfterTimeoutIncludingTimeZero() {
         NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.streamReceived(0);
