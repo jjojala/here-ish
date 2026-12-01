@@ -4,14 +4,16 @@
 package com.github.jjojala.hereish.nmea;
 
 /**
- * Decides when to alert about fix degradation or target loss, and repeats an
- * alert while the fix is lost. Recovery is silent.
+ * Decides when to alert about fix degradation, loss of the fix or loss of the
+ * corrections. Loss alerts repeat while the condition lasts. Recovery is silent.
+ * Dropping below the primary or fallback goal has its own alert type.
  */
 public final class FixAlerts {
-    public enum Alert { NONE, DEGRADED, LOST }
+    public enum Alert { NONE, DEGRADED, BELOW_PRIMARY, BELOW_FALLBACK, CORRECTIONS_LOST, LOST }
 
     static final long DEGRADED_MIN_INTERVAL_MS = 5_000;
     static final long LOST_REPEAT_MS = 10_000;
+    static final long CORRECTIONS_LOST_REPEAT_MS = 30_000;
 
     private int rank = -1; // -1: nothing seen yet
     private long lastDegradedMs = Long.MIN_VALUE / 2;
@@ -19,11 +21,37 @@ public final class FixAlerts {
     private boolean lost;
     private FixGoal goal;
     private boolean goalAchieved;
+    private boolean fallbackGoal;
+    private boolean correctionsSeen;
+    private boolean correctionsLost;
+    private long lastCorrectionsLostMs = Long.MIN_VALUE / 2;
 
     /** Select a caster goal, resetting its assessment even if the goal is unchanged. */
-    public void setGoal(FixGoal goal) {
+    public void setGoal(FixGoal goal, boolean fallback) {
         this.goal = goal;
+        fallbackGoal = fallback;
         goalAchieved = false;
+    }
+
+    /**
+     * Report the state of the correction stream; call periodically. Alerts only after
+     * corrections have flowed, at once on loss and then every 30 s until they return.
+     */
+    public Alert onCorrections(boolean flowing, boolean lost, long nowMs) {
+        if (flowing) {
+            correctionsSeen = true;
+            correctionsLost = false;
+            return Alert.NONE;
+        }
+        if (!lost || !correctionsSeen) {
+            return Alert.NONE;
+        }
+        if (!correctionsLost || nowMs - lastCorrectionsLostMs >= CORRECTIONS_LOST_REPEAT_MS) {
+            correctionsLost = true;
+            lastCorrectionsLostMs = nowMs;
+            return Alert.CORRECTIONS_LOST;
+        }
+        return Alert.NONE;
     }
 
     /** Quality rank of a GGA fix quality: RTK fixed > RTK float > DGNSS > GNSS > others. */
@@ -59,7 +87,8 @@ public final class FixAlerts {
         rank = newRank;
         if (degraded && (goal != null || nowMs - lastDegradedMs >= DEGRADED_MIN_INTERVAL_MS)) {
             lastDegradedMs = nowMs;
-            return Alert.DEGRADED;
+            if (goal == null) return Alert.DEGRADED;
+            return fallbackGoal ? Alert.BELOW_FALLBACK : Alert.BELOW_PRIMARY;
         }
         return Alert.NONE;
     }

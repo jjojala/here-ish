@@ -8,7 +8,12 @@ import android.media.ToneGenerator;
 
 import com.github.jjojala.hereish.nmea.FixAlerts;
 
-/** Plays the alert tones. Lost uses the alarm stream so it is heard even with media muted. */
+/**
+ * Plays the alert tones. Each alert has its own tone: below the primary goal is a soft double
+ * beep, below the fallback goal a firmer alarm-stream alert, lost corrections a descending
+ * error tone and lost fix the long emergency tone. Everything but the soft alerts uses the
+ * alarm stream so it is heard even with media muted.
+ */
 final class AlertPlayer {
     private ToneGenerator soft;
     private ToneGenerator loud;
@@ -22,6 +27,18 @@ final class AlertPlayer {
                     }
                     soft.startTone(ToneGenerator.TONE_PROP_PROMPT, 400);
                     break;
+                case BELOW_PRIMARY:
+                    if (soft == null) {
+                        soft = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80);
+                    }
+                    soft.startTone(ToneGenerator.TONE_PROP_BEEP2, 600);
+                    break;
+                case BELOW_FALLBACK:
+                    loud().startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 1000);
+                    break;
+                case CORRECTIONS_LOST:
+                    loud().startTone(ToneGenerator.TONE_SUP_ERROR, 1500);
+                    break;
                 case LOST:
                     if (loud == null) {
                         loud = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
@@ -34,6 +51,13 @@ final class AlertPlayer {
         } catch (RuntimeException e) {
             // tone generator unavailable (audio resources busy); the visual warning remains
         }
+    }
+
+    private ToneGenerator loud() {
+        if (loud == null) {
+            loud = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
+        }
+        return loud;
     }
 
     void release() {

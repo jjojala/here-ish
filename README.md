@@ -130,8 +130,11 @@ values are estimates, not survey-grade uncertainty measurements.
 Primary and fallback casters use their own connection settings, credentials and
 GGA option. Each profile also has an expected minimum fix
 (default RTK float for primary and DGNSS for fallback). With NTRIP enabled,
-the short degradation alert sounds once when a fresh GGA fix drops below the
-active caster's previously achieved goal. Startup and caster changes begin a
+a distinct alert sounds once when a fresh GGA fix drops below the
+active caster's previously achieved goal: a soft double beep for the primary
+goal and a firmer alarm-stream alert for the fallback goal. If corrections
+that were flowing are lost completely, a descending error tone sounds at once
+and every 30 seconds until they return. Startup and caster changes begin a
 new assessment, and a stale-fix alarm is unaffected. With NTRIP disabled,
 the existing alerts for any degradation remain in effect. The goal does not
 change failover or guarantee accuracy. The corrections indicator requires

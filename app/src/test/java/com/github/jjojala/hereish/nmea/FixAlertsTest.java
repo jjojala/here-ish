@@ -3,6 +3,9 @@
 
 package com.github.jjojala.hereish.nmea;
 
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.BELOW_FALLBACK;
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.BELOW_PRIMARY;
+import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.CORRECTIONS_LOST;
 import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.DEGRADED;
 import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.LOST;
 import static com.github.jjojala.hereish.nmea.FixAlerts.Alert.NONE;
@@ -47,52 +50,52 @@ public class FixAlertsTest {
     @Test
     public void targetAlertsOnlyOnCrossingBelowAnAchievedGoal() {
         FixAlerts a = new FixAlerts();
-        a.setGoal(FixGoal.RTK_FLOAT);
+        a.setGoal(FixGoal.RTK_FLOAT, false);
         assertEquals(NONE, a.onFix(1, 0));
         assertEquals(NONE, a.onFix(2, 1_000));
         assertEquals(NONE, a.onFix(1, 2_000));
         assertEquals(NONE, a.onFix(5, 3_000));
         assertEquals(NONE, a.onFix(4, 4_000));
         assertEquals(NONE, a.onFix(5, 5_000));
-        assertEquals(DEGRADED, a.onFix(2, 6_000));
+        assertEquals(BELOW_PRIMARY, a.onFix(2, 6_000));
         assertEquals(NONE, a.onFix(1, 7_000));
         assertEquals(NONE, a.onFix(5, 7_500));
-        assertEquals(DEGRADED, a.onFix(2, 8_000));
+        assertEquals(BELOW_PRIMARY, a.onFix(2, 8_000));
     }
 
     @Test
     public void switchingCasterStartsNewAssessmentEvenForSameGoal() {
         FixAlerts a = new FixAlerts();
-        a.setGoal(FixGoal.RTK_FIXED);
+        a.setGoal(FixGoal.RTK_FIXED, false);
         a.onFix(4, 0);
-        a.setGoal(FixGoal.DGNSS);
+        a.setGoal(FixGoal.DGNSS, true);
         assertEquals(NONE, a.onFix(1, 1_000));
         assertEquals(NONE, a.onFix(2, 2_000));
-        assertEquals(DEGRADED, a.onFix(1, 3_000));
+        assertEquals(BELOW_FALLBACK, a.onFix(1, 3_000));
         a.onFix(2, 4_000);
-        a.setGoal(FixGoal.DGNSS);
+        a.setGoal(FixGoal.DGNSS, true);
         assertEquals(NONE, a.onFix(1, 5_000));
-        a.setGoal(FixGoal.RTK_FIXED);
+        a.setGoal(FixGoal.RTK_FIXED, false);
         assertEquals(NONE, a.onFix(2, 6_000));
         assertEquals(NONE, a.onFix(4, 7_000));
-        assertEquals(DEGRADED, a.onFix(5, 8_000));
+        assertEquals(BELOW_PRIMARY, a.onFix(5, 8_000));
     }
 
     @Test
     public void targetUsesFreshGgaNotCachedQualityFromRmc() {
         FixAlerts a = new FixAlerts();
-        a.setGoal(FixGoal.RTK_FLOAT);
+        a.setGoal(FixGoal.RTK_FLOAT, false);
         assertEquals(NONE, a.onFix(4, 0, false));
         assertEquals(NONE, a.onFix(2, 1_000, true));
         assertEquals(NONE, a.onFix(5, 2_000, true));
         assertEquals(NONE, a.onFix(1, 3_000, false));
-        assertEquals(DEGRADED, a.onFix(1, 4_000, true));
+        assertEquals(BELOW_PRIMARY, a.onFix(1, 4_000, true));
     }
 
     @Test
     public void targetDoesNotChangeLostFixAlarmOrAlertOnStaleRecovery() {
         FixAlerts a = new FixAlerts();
-        a.setGoal(FixGoal.RTK_FIXED);
+        a.setGoal(FixGoal.RTK_FIXED, false);
         assertEquals(NONE, a.onStale(0));
         a.onFix(1, 1_000);
         assertEquals(LOST, a.onStale(7_000));
@@ -103,5 +106,18 @@ public class FixAlertsTest {
         assertEquals(NONE, a.onFix(1, 25_000));
         assertEquals(NONE, a.onFix(2, 26_000));
         assertEquals(NONE, a.onFix(1, 27_000));
+    }
+
+    @Test
+    public void correctionsLossAlertsOnlyAfterTheyHaveFlowedAndRepeats() {
+        FixAlerts a = new FixAlerts();
+        assertEquals(NONE, a.onCorrections(false, true, 0));       // never flowed
+        assertEquals(NONE, a.onCorrections(true, false, 1_000));
+        assertEquals(NONE, a.onCorrections(false, false, 2_000));  // connecting
+        assertEquals(CORRECTIONS_LOST, a.onCorrections(false, true, 3_000));
+        assertEquals(NONE, a.onCorrections(false, true, 32_999));
+        assertEquals(CORRECTIONS_LOST, a.onCorrections(false, true, 33_000));
+        assertEquals(NONE, a.onCorrections(true, false, 34_000));  // recovery is silent
+        assertEquals(CORRECTIONS_LOST, a.onCorrections(false, true, 35_000));
     }
 }
