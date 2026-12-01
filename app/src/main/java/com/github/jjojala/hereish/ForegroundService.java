@@ -275,7 +275,8 @@ public class ForegroundService extends Service {
                 fallbackAvailable,
                 settings.poorFixTimeoutMs(),
                 settings.recoveryStableMs(),
-                2);
+                settings.fixGoal(false).ordinal() + 1,
+                settings.fixGoal(true).ordinal() + 1);
         sendPosition = settings.sendsPosition();
         if (settings.isEnabled() && ntripConfig.isComplete()) {
             buildPrimaryCandidates(settings, ntripConfig);
