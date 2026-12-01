@@ -72,6 +72,20 @@ public class AppearanceTest {
     }
 
     @Test
+    public void correctionSourceDisplaysActivePrimaryAndFallbackEndpoints() {
+        Context context = themedContext(Configuration.UI_MODE_NIGHT_NO);
+        String primary = MainActivity.correctionSourceLabel(context,
+                context.getString(R.string.correction_primary), "rtk2go.com/PRK_BASE");
+        String fallback = MainActivity.correctionSourceLabel(context,
+                context.getString(R.string.correction_fallback), "opencaster.nls.fi/OTHER");
+        assertEquals("Corrections: Primary rtk2go.com/PRK_BASE · receiving data · RTK goal reached",
+                context.getString(R.string.correction_ready, primary, "RTK"));
+        assertEquals("Corrections: Fallback opencaster.nls.fi/OTHER · connecting",
+                context.getString(R.string.correction_connecting, fallback));
+        assertEquals("Primary", MainActivity.correctionSourceLabel(context, "Primary", null));
+    }
+
+    @Test
     public void fixAgeIndicatorsRespectThresholdsAndDisplayedSeconds() {
         assertEquals(MainActivity.Status.WAITING, MainActivity.fixAgeStatus(-1, true));
         assertEquals(MainActivity.Status.OK, MainActivity.fixAgeStatus(0, false));

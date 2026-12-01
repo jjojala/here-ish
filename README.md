@@ -136,6 +136,8 @@ new assessment, and a stale-fix alarm is unaffected. With NTRIP disabled,
 the existing alerts for any degradation remain in effect. The goal does not
 change failover or guarantee accuracy. The corrections indicator requires
 recent incoming data and a fresh GGA fix meeting the active profile's goal.
+The main corrections status shows the active primary or fallback caster and
+mountpoint, including automatically selected alternatives.
 Incoming bytes do not prove that the receiver accepted or used the corrections.
 Sourcetable browsing retries with NTRIP 1 when an NTRIP 2 response is not
 labeled as a sourcetable, and checks that the retry contains a complete table.

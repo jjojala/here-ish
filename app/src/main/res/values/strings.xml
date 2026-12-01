@@ -48,6 +48,7 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="ntrip_incomplete">Check caster settings</string>
     <string name="correction_primary">Primary</string>
     <string name="correction_fallback">Fallback</string>
+    <string name="correction_source">%1$s %2$s</string>
     <string name="correction_connecting">Corrections: %1$s · connecting</string>
     <string name="correction_awaiting">Corrections: %1$s · waiting for data</string>
     <string name="correction_interrupted">Corrections: %1$s · data interrupted or retrying</string>

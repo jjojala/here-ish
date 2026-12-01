@@ -101,6 +101,10 @@ public class ForegroundService extends Service {
             return activeFallback;
         }
 
+        public String correctionSource() {
+            return correctionSource;
+        }
+
         public String correctionDetail() {
             return correctionDetail;
         }
@@ -184,6 +188,7 @@ public class ForegroundService extends Service {
     private volatile String ntripStatus;
     private NtripClient.State correctionConnection = NtripClient.State.STOPPED;
     private String correctionDetail;
+    private String correctionSource;
     private long correctionConnectedMs = -1;
     private long correctionLastDataMs = -1;
     private boolean activeFallback;
@@ -323,6 +328,7 @@ public class ForegroundService extends Service {
 
     private void startNtrip(NtripConfig config, boolean shouldSendPosition) {
         int generation = ++ntripGeneration;
+        correctionSource = config.sourceLabel();
         boolean fallback = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK;
         if (fallback != activeFallback) {
             alerts.setGoal(new NtripSettings(this).fixGoal(fallback));

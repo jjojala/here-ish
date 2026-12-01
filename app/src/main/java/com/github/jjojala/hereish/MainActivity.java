@@ -363,6 +363,7 @@ public class MainActivity extends Activity {
         CorrectionStatus.State state = binder.correctionState();
         String tier = getString(binder.correctionFallback()
                 ? R.string.correction_fallback : R.string.correction_primary);
+        tier = correctionSourceLabel(this, tier, binder.correctionSource());
         String goal = binder.correctionGoal().label;
         int text;
         Status status;
@@ -397,6 +398,10 @@ public class MainActivity extends Activity {
         }
         setStatus(ntripView, message, warning != null && status == Status.OK
                 ? Status.WAITING : status);
+    }
+
+    static String correctionSourceLabel(Context context, String tier, String source) {
+        return source == null ? tier : context.getString(R.string.correction_source, tier, source);
     }
 
     enum Status {

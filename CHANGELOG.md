@@ -12,6 +12,10 @@ The format follows SemVer-like release entries:
 
 ## Unreleased
 
+### Changed
+
+- Show the active caster and mountpoint in the main corrections status.
+
 ### Fixed
 
 - Recover from unavailable NTRIP mountpoints by caching complete sourcetables,
