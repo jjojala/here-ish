@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -24,6 +25,7 @@ public final class SourcetableFetcher {
     private static final int READ_TIMEOUT_MS = 15_000;
     private static final int MAX_LINE_BYTES = 16_384;
     private static final int MAX_HEADERS = 100;
+    private enum Request { VERSION_2, VERSION_1, ANONYMOUS_LEGACY }
 
     private static final class UnexpectedContentException extends IOException {
         UnexpectedContentException() {
@@ -36,13 +38,17 @@ public final class SourcetableFetcher {
 
     public static String fetch(NtripConfig config) throws IOException {
         try {
-            return fetch(config, true);
+            return fetch(config, Request.VERSION_2);
         } catch (UnexpectedContentException e) {
-            return fetch(config, false);
+            try {
+                return fetch(config, Request.VERSION_1);
+            } catch (UnexpectedContentException | SocketTimeoutException retryFailure) {
+                return fetch(config, Request.ANONYMOUS_LEGACY);
+            }
         }
     }
 
-    private static String fetch(NtripConfig config, boolean version2) throws IOException {
+    private static String fetch(NtripConfig config, Request variant) throws IOException {
         Socket socket = new Socket();
         try {
             socket.connect(new java.net.InetSocketAddress(config.host, config.port),
@@ -55,14 +61,20 @@ public final class SourcetableFetcher {
             }
             socket.setSoTimeout(READ_TIMEOUT_MS);
             StringBuilder request = new StringBuilder()
-                    .append(version2 ? "GET / HTTP/1.1\r\n" : "GET / HTTP/1.0\r\n")
-                    .append("Host: ").append(config.host).append("\r\n");
-            if (version2) {
+                    .append(variant == Request.VERSION_2
+                            ? "GET / HTTP/1.1\r\n" : "GET / HTTP/1.0\r\n");
+            if (variant != Request.ANONYMOUS_LEGACY) {
+                request.append("Host: ").append(config.host).append("\r\n");
+            }
+            if (variant == Request.VERSION_2) {
                 request.append("Ntrip-Version: Ntrip/2.0\r\n");
             }
-            request.append("User-Agent: NTRIP here-ish/0.1\r\n")
-                    .append("Connection: close\r\n");
-            if (config.user != null && !config.user.isEmpty()) {
+            request.append("User-Agent: NTRIP here-ish/0.1\r\n");
+            if (variant != Request.ANONYMOUS_LEGACY) {
+                request.append("Connection: close\r\n");
+            }
+            if (variant != Request.ANONYMOUS_LEGACY
+                    && config.user != null && !config.user.isEmpty()) {
                 String credentials = config.user + ":"
                         + (config.password == null ? "" : config.password);
                 request.append("Authorization: Basic ")
@@ -80,6 +92,11 @@ public final class SourcetableFetcher {
             String code = parts.length > 1 ? parts[1] : "";
             if ("401".equals(code) || "403".equals(code)) {
                 throw new AuthenticationException();
+            }
+            // Some SNIP casters accept an authenticated root request as a silent
+            // correction stream. Do not wait for stream bytes to obtain a table.
+            if (status.startsWith("ICY ") && "200".equals(code)) {
+                throw new UnexpectedContentException();
             }
             if ((!status.startsWith("SOURCETABLE ") && !status.startsWith("HTTP/"))
                     || !"200".equals(code)) {
@@ -99,7 +116,7 @@ public final class SourcetableFetcher {
                     chunked = true;
                 }
             }
-            if (version2 && status.startsWith("HTTP/") && !sourcetable) {
+            if (variant == Request.VERSION_2 && status.startsWith("HTTP/") && !sourcetable) {
                 throw new UnexpectedContentException();
             }
             return SourcetableReader.read(in, chunked);
