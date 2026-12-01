@@ -10,7 +10,7 @@ import org.junit.Test;
 public class NtripFailoverPolicyTest {
     @Test
     public void poorFixSwitchesAfterTimeoutIncludingTimeZero() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.streamReceived(0);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(1, 0));
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(1, 59_999));
@@ -19,7 +19,7 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void fallbackFixOnlyStartsTrialAndPrimaryMustSustainItsOwnStreamAndFix() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK, policy.connectionFailed(true, 0));
         policy.streamReceived(1);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(4, 1));
@@ -42,7 +42,7 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void repeatedTransientFailuresSwitchButSustainedStreamClearsFailures() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.connectionFailed(false, 0));
         policy.streamReceived(1);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.connectionFailed(false, 2));
@@ -56,7 +56,7 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void fatalFallbackFailureAllowsTimedPrimaryTrialWithoutFix() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.connectionFailed(true, 0);
         policy.connectionFailed(true, 1);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(0, 119_999));
@@ -65,7 +65,7 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void repeatedTransientFallbackFailuresAlsoPermitTimedTrial() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.connectionFailed(true, 0);
         policy.connectionFailed(false, 1);
         policy.connectionFailed(false, 2);
@@ -76,7 +76,7 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void unavailableMountpointsTryCandidatesBeforeFailoverAndRetryPrimary() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.streamReceived(0);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(true, false, 1));
         assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
@@ -92,14 +92,14 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void unavailablePrimaryWithoutFallbackRemainsRetryable() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2, 2);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(false, false, 0));
         assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
     }
 
     @Test
     public void staleFixInterruptsRecoveryAndRetryDelayIsBounded() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2, 2);
         policy.connectionFailed(true, 0);
         policy.streamReceived(0);
         policy.observeFix(4, 0);
@@ -121,12 +121,23 @@ public class NtripFailoverPolicyTest {
 
     @Test
     public void noFallbackKeepsPrimaryAndQualityIsRankedNotNumeric() {
-        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2);
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2, 2);
         policy.observeFix(0, 0);
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(0, 120_000));
         assertEquals(NtripFailoverPolicy.Action.NONE, policy.connectionFailed(true, 120_001));
         assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
         assertEquals(0, NtripFailoverPolicy.qualityRank(9));
         assertEquals(3, NtripFailoverPolicy.qualityRank(5));
+    }
+
+    @Test
+    public void configuredGoalsDecideWhatIsGoodPerSource() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 4, 2);
+        policy.streamReceived(0);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(5, 0));
+        assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK, policy.observeFix(5, 60_000));
+        policy.streamReceived(60_001);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(2, 60_001));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(2, 120_000));
     }
 }

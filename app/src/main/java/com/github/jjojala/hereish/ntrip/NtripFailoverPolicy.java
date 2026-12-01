@@ -14,70 +14,58 @@ public final class NtripFailoverPolicy {
 
     private final boolean fallbackAvailable;
     private final long poorTimeoutMs;
-    private final long recoveryStableMs;
-    private final int minimumQuality;
+    private final long stableMs;
+    private final int primaryMinQuality;
+    private final int fallbackMinQuality;
     private Source source = Source.PRIMARY;
     private long poorSinceMs = -1;
-    private long recoverySinceMs = -1;
-    private long retryAtMs;
+    private long goodSinceMs = -1;
+    // Earliest time the primary caster may be contacted again after leaving it.
+    private long primaryRetryAtMs;
     private long retryDelayMs = MIN_RETRY_MS;
-    private int transientFailures;
-    private int fallbackFailures;
+    private int failures;
     private boolean streamAvailable;
     private long streamSinceMs = -1;
-    private boolean fallbackFailed;
-    private boolean primaryTrial;
+    private boolean sourceFailed;
 
-    public NtripFailoverPolicy(boolean fallbackAvailable, long poorTimeoutMs,
-                               long recoveryStableMs, int minimumQuality) {
+    /** Minimum qualities are the configured fix goals of the primary and fallback sources. */
+    public NtripFailoverPolicy(boolean fallbackAvailable, long poorTimeoutMs, long stableMs,
+                               int primaryMinQuality, int fallbackMinQuality) {
         this.fallbackAvailable = fallbackAvailable;
         this.poorTimeoutMs = poorTimeoutMs;
-        this.recoveryStableMs = recoveryStableMs;
-        this.minimumQuality = minimumQuality;
+        this.stableMs = stableMs;
+        this.primaryMinQuality = primaryMinQuality;
+        this.fallbackMinQuality = fallbackMinQuality;
     }
 
     public Source source() {
         return source;
     }
 
-    /** Observe a GGA quality; 0 means no fix or a stale/missing fix. */
+    /**
+     * Observe a GGA quality; 0 means no fix or a stale/missing fix. Stay on the current source
+     * while it meets its goal; leave it when it is poor or failed. Returning to the primary is
+     * rate-limited by an exponential delay so that the caster is never hammered.
+     */
     public Action observeFix(int quality, long nowMs) {
-        boolean acceptable = qualityRank(quality) >= minimumQuality && streamAvailable;
-        if (source == Source.FALLBACK) {
-            if (acceptable) {
-                if (recoverySinceMs < 0) recoverySinceMs = nowMs;
-            } else {
-                recoverySinceMs = -1;
-            }
-            if (nowMs >= retryAtMs && (fallbackFailed
-                    || (recoverySinceMs >= 0
-                    && nowMs - recoverySinceMs >= recoveryStableMs))) {
-                source = Source.PRIMARY;
-                primaryTrial = true;
-                streamAvailable = false;
-                poorSinceMs = nowMs;
-                recoverySinceMs = -1;
-                transientFailures = 0;
-                return Action.USE_PRIMARY;
-            }
-            return Action.NONE;
-        }
-
-        if (acceptable) {
+        int minimum = source == Source.PRIMARY ? primaryMinQuality : fallbackMinQuality;
+        boolean good = qualityRank(quality) >= minimum && streamAvailable;
+        if (good) {
             poorSinceMs = -1;
-            if (primaryTrial) {
-                if (recoverySinceMs < 0) recoverySinceMs = nowMs;
-                if (nowMs - recoverySinceMs >= recoveryStableMs) {
-                    primaryTrial = false;
-                    retryDelayMs = MIN_RETRY_MS;
-                }
-            }
+            if (goodSinceMs < 0) goodSinceMs = nowMs;
         } else {
-            recoverySinceMs = -1;
+            goodSinceMs = -1;
             if (poorSinceMs < 0) poorSinceMs = nowMs;
-            if (fallbackAvailable && nowMs - poorSinceMs >= poorTimeoutMs) {
-                return switchToFallback(nowMs);
-            }
+        }
+        boolean goodStable = goodSinceMs >= 0 && nowMs - goodSinceMs >= stableMs;
+        boolean poorTimedOut = poorSinceMs >= 0 && nowMs - poorSinceMs >= poorTimeoutMs;
+
+        if (source == Source.PRIMARY) {
+            if (goodStable) retryDelayMs = MIN_RETRY_MS;
+            return fallbackAvailable && poorTimedOut ? switchToFallback(nowMs) : Action.NONE;
+        }
+        if (nowMs >= primaryRetryAtMs && (sourceFailed || goodStable || poorTimedOut)) {
+            return switchToPrimary(nowMs);
         }
         return Action.NONE;
     }
@@ -86,21 +74,18 @@ public final class NtripFailoverPolicy {
     public void streamReceived(long nowMs) {
         if (!streamAvailable) streamSinceMs = nowMs;
         streamAvailable = true;
-        if (nowMs - streamSinceMs >= 60_000) transientFailures = 0;
-        if (nowMs - streamSinceMs >= 60_000) fallbackFailures = 0;
-        fallbackFailed = false;
+        if (nowMs - streamSinceMs >= 60_000) failures = 0;
+        sourceFailed = false;
     }
 
     public Action connectionFailed(boolean fatal, long nowMs) {
         streamUnavailable();
+        boolean exhausted = fatal || ++failures >= TRANSIENT_FAILURE_LIMIT;
         if (source == Source.FALLBACK) {
-            if (fatal || ++fallbackFailures >= TRANSIENT_FAILURE_LIMIT) fallbackFailed = true;
+            if (exhausted) sourceFailed = true;
             return Action.NONE;
         }
-        if (fallbackAvailable && (fatal || ++transientFailures >= TRANSIENT_FAILURE_LIMIT)) {
-            return switchToFallback(nowMs);
-        }
-        return Action.NONE;
+        return fallbackAvailable && exhausted ? switchToFallback(nowMs) : Action.NONE;
     }
 
     /** Move to another candidate first; fail over when the primary candidates are exhausted. */
@@ -116,20 +101,28 @@ public final class NtripFailoverPolicy {
     public void streamUnavailable() {
         streamAvailable = false;
         streamSinceMs = -1;
-        recoverySinceMs = -1;
+        goodSinceMs = -1;
     }
 
     private Action switchToFallback(long nowMs) {
-        source = Source.FALLBACK;
-        streamAvailable = false;
-        fallbackFailed = false;
-        fallbackFailures = 0;
-        primaryTrial = false;
-        poorSinceMs = -1;
-        recoverySinceMs = -1;
-        retryAtMs = nowMs + retryDelayMs;
+        enter(Source.FALLBACK, nowMs);
+        primaryRetryAtMs = nowMs + retryDelayMs;
         retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS);
         return Action.USE_FALLBACK;
+    }
+
+    private Action switchToPrimary(long nowMs) {
+        enter(Source.PRIMARY, nowMs);
+        return Action.USE_PRIMARY;
+    }
+
+    private void enter(Source next, long nowMs) {
+        source = next;
+        streamAvailable = false;
+        sourceFailed = false;
+        failures = 0;
+        poorSinceMs = next == Source.PRIMARY ? nowMs : -1;
+        goodSinceMs = -1;
     }
 
     public static int qualityRank(int quality) {
