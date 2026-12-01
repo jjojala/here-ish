@@ -75,6 +75,29 @@ public class NtripFailoverPolicyTest {
     }
 
     @Test
+    public void unavailableMountpointsTryCandidatesBeforeFailoverAndRetryPrimary() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
+        policy.streamReceived(0);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(true, false, 1));
+        assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
+        assertEquals(NtripFailoverPolicy.Action.USE_FALLBACK,
+                policy.mountpointUnavailable(false, false, 2));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(true, false, 3));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(false, false, 4));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(false, false, 5));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(false, false, 6));
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.observeFix(0, 120_001));
+        assertEquals(NtripFailoverPolicy.Action.USE_PRIMARY, policy.observeFix(0, 120_002));
+    }
+
+    @Test
+    public void unavailablePrimaryWithoutFallbackRemainsRetryable() {
+        NtripFailoverPolicy policy = new NtripFailoverPolicy(false, 60_000, 120_000, 2);
+        assertEquals(NtripFailoverPolicy.Action.NONE, policy.mountpointUnavailable(false, false, 0));
+        assertEquals(NtripFailoverPolicy.Source.PRIMARY, policy.source());
+    }
+
+    @Test
     public void staleFixInterruptsRecoveryAndRetryDelayIsBounded() {
         NtripFailoverPolicy policy = new NtripFailoverPolicy(true, 60_000, 120_000, 2);
         policy.connectionFailed(true, 0);

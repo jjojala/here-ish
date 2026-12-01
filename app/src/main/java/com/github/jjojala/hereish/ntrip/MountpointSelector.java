@@ -108,6 +108,25 @@ public final class MountpointSelector {
         return ranked;
     }
 
+    /** Append unique ranked mountpoints using the profile's own caster and credentials. */
+    public static void appendCandidates(List<NtripConfig> configs, NtripConfig profile,
+                                        List<Candidate> ranked, int limit) {
+        for (Candidate candidate : ranked) {
+            if (configs.size() >= limit) break;
+            boolean duplicate = false;
+            for (NtripConfig config : configs) {
+                if (config.mountpoint.equals(candidate.mountpoint.name)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                configs.add(new NtripConfig(profile.host, profile.port, candidate.mountpoint.name,
+                        profile.user, profile.password, profile.tls));
+            }
+        }
+    }
+
     /** Great-circle distance in kilometres. NaN if any coordinate is NaN. */
     public static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
         double dLat = Math.toRadians(lat2 - lat1);

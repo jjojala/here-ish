@@ -31,6 +31,10 @@ public final class NtripClient {
     public interface StatusListener {
         /** Called on the client thread. {@code detail} may be null. */
         void onStatus(State state, long bytesReceived, String detail);
+
+        /** Called on the client thread only for a complete, validated sourcetable. */
+        default void onSourcetable(String table) {
+        }
     }
 
     private static final int CONNECT_TIMEOUT_MS = 30_000;
@@ -134,6 +138,7 @@ public final class NtripClient {
                 }
                 String category = e instanceof UnknownHostException ? "DNS failure: check caster host"
                         : e instanceof IdleException ? "Idle stream: no caster data"
+                        : e instanceof MountpointUnavailableException ? e.getMessage()
                         : "Network failure: check connection and TLS settings";
                 notifyStatus(State.WAITING, category);
             }
@@ -175,6 +180,7 @@ public final class NtripClient {
             long deadline = elapsedMs() + timing.connectMs;
             String status = readLine(in, deadline);
             boolean sourcetable = status.startsWith("SOURCETABLE");
+            boolean chunked = false;
             String[] parts = status.split(" ", 3);
             String code = parts.length > 1 ? parts[1] : "";
             if ("401".equals(code) || "403".equals(code)) {
@@ -198,12 +204,42 @@ public final class NtripClient {
                             && header.toLowerCase(Locale.ROOT).contains("sourcetable")) {
                         sourcetable = true;
                     }
+                    if (header.toLowerCase(Locale.ROOT).startsWith("transfer-encoding:")
+                            && header.toLowerCase(Locale.ROOT).contains("chunked")) {
+                        chunked = true;
+                    }
                 }
             }
-            // A caster answers with its sourcetable when the mountpoint is offline or unknown.
             if (sourcetable) {
-                throw new FatalException("Mountpoint " + config.mountpoint
-                        + " is not available (caster sent its sourcetable)");
+                boolean validTable = false;
+                try {
+                    if (status.startsWith("SOURCETABLE")) {
+                        int headers = 0;
+                        while (!readLine(in, deadline).isEmpty()) {
+                            if (++headers > MAX_HEADERS) throw new IOException("Too many caster headers");
+                        }
+                    }
+                    InputStream bounded = new InputStream() {
+                        @Override
+                        public int read() throws IOException {
+                            while (running && elapsedMs() < deadline) {
+                                try {
+                                    return in.read();
+                                } catch (SocketTimeoutException e) {
+                                    // Keep the response deadline even if the socket read times out.
+                                }
+                            }
+                            throw new IOException("Timed out waiting for the sourcetable");
+                        }
+                    };
+                    listener.onSourcetable(SourcetableReader.read(bounded, chunked));
+                    validTable = true;
+                } catch (IOException e) {
+                    if (!running) throw e;
+                }
+                throw new MountpointUnavailableException("Mountpoint " + config.mountpoint
+                        + " is not available (caster sent "
+                        + (validTable ? "its sourcetable)" : "an invalid or incomplete sourcetable)"));
             }
             notifyStatus(State.CONNECTED, null);
             stream(in, out);
@@ -342,6 +378,12 @@ public final class NtripClient {
 
     private static final class IdleException extends IOException {
         IdleException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class MountpointUnavailableException extends IOException {
+        MountpointUnavailableException(String message) {
             super(message);
         }
     }

@@ -26,6 +26,38 @@ public class MountpointSelectorTest {
             "STR;VRS;Vrs;RTCM 3.2;1004(1);2;GPS+GLO;NET;FIN;60.00;25.00;1;1;x;none;B;N;9600;",
             "ENDSOURCETABLE");
 
+    @Test
+    public void infersCarrierPhaseFromMessagesOnlyWhenCarrierFieldIsBlank() {
+        String base = "STR;BASE;Base;RTCM 3.2;%s;%s;GPS;SNIP;FIN;60.2;24.9;0;0;x;none;B;N;9600;";
+        assertTrue(SourcetableParser.parse(String.format(base, "1005(1), 1077(1)", ""))
+                .get(0).carrierPhase);
+        assertTrue(!SourcetableParser.parse(String.format(base, "1005(1), 1071(1)", ""))
+                .get(0).carrierPhase);
+        assertTrue(!SourcetableParser.parse(String.format(base, "1077(1)", "0"))
+                .get(0).carrierPhase);
+    }
+
+    @Test
+    public void candidateRoundIsBoundedDeduplicatedAndUsesProfileCredentials() {
+        NtripConfig profile = new NtripConfig("fallback.example", 2102, "NEAR",
+                "fallback-user", "", true);
+        List<NtripConfig> configs = new java.util.ArrayList<>();
+        configs.add(profile);
+        MountpointSelector.appendCandidates(configs, profile,
+                MountpointSelector.rank(Collections.singletonList(SourcetableParser.parse(TABLE)),
+                        Double.NaN, Double.NaN, credentials()), 3);
+        assertEquals(3, configs.size());
+        assertEquals("NEAR", configs.get(0).mountpoint);
+        assertTrue(!configs.get(1).mountpoint.equals("NEAR"));
+        assertTrue(!configs.get(2).mountpoint.equals(configs.get(1).mountpoint));
+        for (NtripConfig config : configs) {
+            assertEquals("fallback.example", config.host);
+            assertEquals(2102, config.port);
+            assertEquals("fallback-user", config.user);
+            assertTrue(config.tls);
+        }
+    }
+
     private static MountpointSelector.Options credentials() {
         MountpointSelector.Options o = new MountpointSelector.Options();
         o.hasCredentials = true;

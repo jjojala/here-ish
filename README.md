@@ -137,6 +137,8 @@ the existing alerts for any degradation remain in effect. The goal does not
 change failover or guarantee accuracy. The corrections indicator requires
 recent incoming data and a fresh GGA fix meeting the active profile's goal.
 Incoming bytes do not prove that the receiver accepted or used the corrections.
+Sourcetable browsing retries with NTRIP 1 when an NTRIP 2 response is not
+labeled as a sourcetable, and checks that the retry contains a complete table.
 The main view flags corrections as
 interrupted after 10 seconds without data; the client still uses its existing
 90-second idle timeout before reconnecting.
@@ -144,10 +146,17 @@ interrupted after 10 seconds without data; the client still uses its existing
 Connection and response timeouts are 30 seconds; an established
 stream can be silent for 90 seconds before reconnecting. Transient DNS, network
 and idle failures are reported separately and retried with a 1–30 second
-backoff. Authentication rejection and unavailable mountpoints are reported as
-fatal. A failed mountpoint advances to the next ranked primary after 30 seconds
-when one is available; three transient failures, a fatal failure with no next
-mountpoint, or a persistently poor fix can select the configured fallback.
+backoff. A sourcetable returned instead of corrections is not forwarded to the
+receiver. A complete table is cached for that profile and used to refresh its
+ranked alternatives; incomplete responses leave the cache unchanged. An
+unavailable mountpoint advances to the next ranked candidate after 30 seconds.
+Each attempt round considers the configured mountpoint and up to two
+alternatives, reranked by health on later rounds.
+When primary candidates are exhausted, the configured fallback is selected.
+Fallback candidates are also tried in order, and temporary failures are retried.
+Authentication rejection and HTTP 404/410 remain fatal to that connection.
+Three transient failures, a fatal failure with no next mountpoint, or a
+persistently poor fix can also select the configured fallback.
 
 The default poor-fix timeout is 60 seconds. An acceptable fix means at least
 DGPS quality (GGA quality 2, 4 or 5), not a claim that the caster meets a

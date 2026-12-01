@@ -92,9 +92,7 @@ public final class NtripFailoverPolicy {
     }
 
     public Action connectionFailed(boolean fatal, long nowMs) {
-        streamAvailable = false;
-        streamSinceMs = -1;
-        recoverySinceMs = -1;
+        streamUnavailable();
         if (source == Source.FALLBACK) {
             if (fatal || ++fallbackFailures >= TRANSIENT_FAILURE_LIMIT) fallbackFailed = true;
             return Action.NONE;
@@ -103,6 +101,22 @@ public final class NtripFailoverPolicy {
             return switchToFallback(nowMs);
         }
         return Action.NONE;
+    }
+
+    /** Move to another candidate first; fail over when the primary candidates are exhausted. */
+    public Action mountpointUnavailable(boolean hasNext, boolean fatal, long nowMs) {
+        if (hasNext) {
+            streamUnavailable();
+            return Action.NONE;
+        }
+        return connectionFailed(fatal || source == Source.PRIMARY, nowMs);
+    }
+
+    /** Clear stream health when moving to another candidate without counting a caster failure. */
+    public void streamUnavailable() {
+        streamAvailable = false;
+        streamSinceMs = -1;
+        recoverySinceMs = -1;
     }
 
     private Action switchToFallback(long nowMs) {
