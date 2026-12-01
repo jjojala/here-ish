@@ -8,6 +8,9 @@ import java.util.List;
 
 /** Parses the STR lines of an NTRIP sourcetable; other record types are ignored. */
 public final class SourcetableParser {
+    private static final java.util.regex.Pattern CARRIER_MESSAGES = java.util.regex.Pattern.compile(
+            "(^|,)\\s*(100[234]|101[012]|10[789][2-7]|11[0-3][2-7])\\s*(\\(|,|$)");
+
     private SourcetableParser() {
     }
 
@@ -31,10 +34,15 @@ public final class SourcetableParser {
         if (f.length < 16 || f[1].isEmpty()) {
             return null;
         }
-        return new Mountpoint(f[1], f[3], !f[5].isEmpty() && !f[5].equals("0"), f[6],
+        boolean carrierPhase = f[5].isEmpty() ? hasCarrierMessages(f[4]) : !f[5].equals("0");
+        return new Mountpoint(f[1], f[3], carrierPhase, f[6],
                 number(f[9]), number(f[10]), f[11].equals("1"), f[12].equals("1"),
                 f[15].equals("B") || f[15].equals("D"),
                 f.length > 16 && f[16].equals("Y"));
+    }
+
+    private static boolean hasCarrierMessages(String messages) {
+        return CARRIER_MESSAGES.matcher(messages).find();
     }
 
     private static double number(String value) {

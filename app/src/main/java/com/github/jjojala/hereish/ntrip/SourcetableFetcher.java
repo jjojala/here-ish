@@ -22,11 +22,27 @@ public final class SourcetableFetcher {
     }
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 15_000;
+    private static final int MAX_LINE_BYTES = 16_384;
+    private static final int MAX_HEADERS = 100;
+
+    private static final class UnexpectedContentException extends IOException {
+        UnexpectedContentException() {
+            super("Caster did not return a sourcetable");
+        }
+    }
 
     private SourcetableFetcher() {
     }
 
     public static String fetch(NtripConfig config) throws IOException {
+        try {
+            return fetch(config, true);
+        } catch (UnexpectedContentException e) {
+            return fetch(config, false);
+        }
+    }
+
+    private static String fetch(NtripConfig config, boolean version2) throws IOException {
         Socket socket = new Socket();
         try {
             socket.connect(new java.net.InetSocketAddress(config.host, config.port),
@@ -39,10 +55,12 @@ public final class SourcetableFetcher {
             }
             socket.setSoTimeout(READ_TIMEOUT_MS);
             StringBuilder request = new StringBuilder()
-                    .append("GET / HTTP/1.1\r\n")
-                    .append("Host: ").append(config.host).append("\r\n")
-                    .append("Ntrip-Version: Ntrip/2.0\r\n")
-                    .append("User-Agent: NTRIP here-ish/0.1\r\n")
+                    .append(version2 ? "GET / HTTP/1.1\r\n" : "GET / HTTP/1.0\r\n")
+                    .append("Host: ").append(config.host).append("\r\n");
+            if (version2) {
+                request.append("Ntrip-Version: Ntrip/2.0\r\n");
+            }
+            request.append("User-Agent: NTRIP here-ish/0.1\r\n")
                     .append("Connection: close\r\n");
             if (config.user != null && !config.user.isEmpty()) {
                 String credentials = config.user + ":"
@@ -63,32 +81,28 @@ public final class SourcetableFetcher {
             if ("401".equals(code) || "403".equals(code)) {
                 throw new AuthenticationException();
             }
-            if (!status.startsWith("SOURCETABLE") && !status.startsWith("HTTP/")
-                    && !status.contains(" 200")) {
+            if ((!status.startsWith("SOURCETABLE ") && !status.startsWith("HTTP/"))
+                    || !"200".equals(code)) {
                 throw new IOException("Unexpected caster response");
             }
-            if (status.startsWith("HTTP/")) {
-                if (!"200".equals(code)) throw new IOException("Unexpected caster response");
-                String header;
-                boolean sourcetable = false;
-                while (!(header = readLine(in)).isEmpty()) {
-                    String lower = header.toLowerCase(Locale.ROOT);
-                    if (lower.startsWith("content-type:")
-                            && lower.contains("sourcetable")) {
-                        sourcetable = true;
-                    }
+            String header;
+            boolean sourcetable = false;
+            boolean chunked = false;
+            int headers = 0;
+            while (!(header = readLine(in)).isEmpty()) {
+                if (++headers > MAX_HEADERS) throw new IOException("Too many caster headers");
+                String lower = header.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("content-type:") && lower.contains("sourcetable")) {
+                    sourcetable = true;
                 }
-                if (!sourcetable) {
-                    throw new IOException("Caster did not return a sourcetable");
+                if (lower.startsWith("transfer-encoding:") && lower.contains("chunked")) {
+                    chunked = true;
                 }
             }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int read;
-            while ((read = in.read(buffer)) >= 0) {
-                bytes.write(buffer, 0, read);
+            if (version2 && status.startsWith("HTTP/") && !sourcetable) {
+                throw new UnexpectedContentException();
             }
-            return bytes.toString("ISO-8859-1");
+            return SourcetableReader.read(in, chunked);
         } finally {
             try {
                 socket.close();
@@ -106,6 +120,9 @@ public final class SourcetableFetcher {
             }
             if (b != '\r') {
                 line.write(b);
+                if (line.size() > MAX_LINE_BYTES) {
+                    throw new IOException("Caster response line is too long");
+                }
             }
         }
         if (b < 0 && line.size() == 0) {

@@ -10,6 +10,15 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
+## Unreleased
+
+### Fixed
+
+- Recover from unavailable NTRIP mountpoints by caching complete sourcetables,
+  trying alternatives and retrying primary and fallback connections.
+- Retry sourcetable browsing with NTRIP 1 for casters that do not label an
+  NTRIP 2 response as a sourcetable.
+
 ## 0.5.6
 
 ### Changed

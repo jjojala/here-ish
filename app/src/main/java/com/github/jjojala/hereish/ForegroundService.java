@@ -157,6 +157,7 @@ public class ForegroundService extends Service {
     private static final long CORRECTION_DISPLAY_TIMEOUT_MS = 10_000;
     private static final long RECEIVER_DISPLAY_TIMEOUT_MS = 10_000;
     private static final long CANDIDATE_SWITCH_DELAY_MS = 30_000;
+    private static final int MAX_CANDIDATES = 3;
 
     private final IBinder binder = new LocalBinder();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -173,6 +174,8 @@ public class ForegroundService extends Service {
     private NtripFailoverPolicy ntripFailoverPolicy;
     private final List<NtripConfig> primaryCandidates = new ArrayList<>();
     private int primaryCandidateIndex;
+    private final List<NtripConfig> fallbackCandidates = new ArrayList<>();
+    private int fallbackCandidateIndex;
     private boolean mountpointHealthSuccessRecorded;
     private boolean mountpointHealthFailureRecorded;
     private long ntripBytes;
@@ -271,6 +274,9 @@ public class ForegroundService extends Service {
         sendPosition = settings.sendsPosition();
         if (settings.isEnabled() && ntripConfig.isComplete()) {
             buildPrimaryCandidates(settings, ntripConfig);
+            if (fallbackAvailable) {
+                buildFallbackCandidates(settings, fallbackConfig);
+            }
             startNtrip(ntripConfig, sendPosition);
         } else if (settings.isEnabled()) {
             ntripConfigurationError = true;
@@ -343,7 +349,29 @@ public class ForegroundService extends Service {
                         receiver.writeRtcm(data, length);
                     }
                 },
-                (state, bytes, detail) -> mainHandler.post(() -> {
+                new NtripClient.StatusListener() {
+                @Override
+                public void onSourcetable(String table) {
+                    mainHandler.post(() -> {
+                        if (generation != ntripGeneration || !running) return;
+                        NtripSettings settings = new NtripSettings(ForegroundService.this);
+                        if (fallback) {
+                            settings.saveFallbackSourcetable(casterKey(selected), table);
+                            fallbackCandidates.subList(fallbackCandidateIndex + 1,
+                                    fallbackCandidates.size()).clear();
+                            appendCandidates(settings, selected, table, fallbackCandidates);
+                        } else {
+                            settings.saveSourcetable(casterKey(selected), table);
+                            primaryCandidates.subList(primaryCandidateIndex + 1,
+                                    primaryCandidates.size()).clear();
+                            appendCandidates(settings, selected, table, primaryCandidates);
+                        }
+                    });
+                }
+
+                @Override
+                public void onStatus(NtripClient.State state, long bytes, String detail) {
+                mainHandler.post(() -> {
                     if (generation == ntripGeneration && running) {
                         if (state != correctionConnection) {
                             if (state == NtripClient.State.CONNECTED) {
@@ -384,29 +412,50 @@ public class ForegroundService extends Service {
                                 mountpointHealthFailureRecorded = true;
                                 recordMountpointHealth(selected, false);
                             }
-                            boolean nextCandidate = state == NtripClient.State.FAILED
-                                    && detail != null && detail.startsWith("Mountpoint ")
-                                    && ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.PRIMARY
-                                    && primaryCandidateIndex + 1 < primaryCandidates.size();
-                            NtripFailoverPolicy.Action action = ntripFailoverPolicy.connectionFailed(
-                                    state == NtripClient.State.FAILED && !nextCandidate,
-                                    SystemClock.elapsedRealtime());
+                            boolean unavailable = detail != null && detail.startsWith("Mountpoint ");
+                            List<NtripConfig> candidates = fallback
+                                    ? fallbackCandidates : primaryCandidates;
+                            int candidateIndex = fallback ? fallbackCandidateIndex : primaryCandidateIndex;
+                            boolean nextCandidate = unavailable && candidateIndex + 1 < candidates.size();
+                            long now = SystemClock.elapsedRealtime();
+                            NtripFailoverPolicy.Action action = unavailable
+                                    ? ntripFailoverPolicy.mountpointUnavailable(nextCandidate,
+                                            state == NtripClient.State.FAILED, now)
+                                    : ntripFailoverPolicy.connectionFailed(
+                                            state == NtripClient.State.FAILED, now);
                             applyNtripAction(action);
-                            if (nextCandidate && action == NtripFailoverPolicy.Action.NONE) {
+                            boolean cycleCandidates = unavailable && state == NtripClient.State.WAITING
+                                    && !nextCandidate && candidates.size() > 1;
+                            if ((nextCandidate || cycleCandidates)
+                                    && action == NtripFailoverPolicy.Action.NONE) {
+                                int switchGeneration = ++ntripGeneration;
+                                ntrip.stop();
                                 mainHandler.postDelayed(() -> {
-                                    if (generation == ntripGeneration && running
+                                    if (switchGeneration == ntripGeneration && running
                                             && ntripFailoverPolicy.source()
-                                            == NtripFailoverPolicy.Source.PRIMARY) {
-                                        NtripSettings settings = new NtripSettings(this);
-                                        startNtrip(primaryCandidates.get(++primaryCandidateIndex),
-                                                settings.sendsPosition());
+                                            == (fallback ? NtripFailoverPolicy.Source.FALLBACK
+                                            : NtripFailoverPolicy.Source.PRIMARY)) {
+                                        NtripSettings settings = new NtripSettings(ForegroundService.this);
+                                        if (fallback) {
+                                            fallbackCandidateIndex = nextCandidate
+                                                    ? fallbackCandidateIndex + 1 : 0;
+                                            startNtrip(fallbackCandidates.get(fallbackCandidateIndex),
+                                                    settings.fallbackSendsPosition());
+                                        } else {
+                                            primaryCandidateIndex = nextCandidate
+                                                    ? primaryCandidateIndex + 1 : 0;
+                                            startNtrip(primaryCandidates.get(primaryCandidateIndex),
+                                                    settings.sendsPosition());
+                                        }
                                     }
                                 }, CANDIDATE_SWITCH_DELAY_MS);
                             }
                         }
                         updateNotification();
                     }
-                }));
+                });
+                }
+                });
         ntrip.start();
     }
 
@@ -460,14 +509,13 @@ public class ForegroundService extends Service {
         if (action == NtripFailoverPolicy.Action.USE_FALLBACK) {
             NtripConfig fallback = settings.loadFallback();
             if (settings.isFallbackEnabled() && fallback.isComplete()) {
-                if (!primaryCandidates.isEmpty()) {
-                    primaryCandidateIndex = (primaryCandidateIndex + 1) % primaryCandidates.size();
-                }
-                startNtrip(fallback, settings.fallbackSendsPosition());
+                primaryCandidateIndex = 0;
+                buildFallbackCandidates(settings, fallback);
+                startNtrip(fallbackCandidates.get(0), settings.fallbackSendsPosition());
             }
         } else if (action == NtripFailoverPolicy.Action.USE_PRIMARY) {
-            NtripConfig primary = primaryCandidates.isEmpty()
-                    ? settings.load() : primaryCandidates.get(primaryCandidateIndex);
+            NtripConfig primary = settings.load();
+            buildPrimaryCandidates(settings, primary);
             if (primary.isComplete()) startNtrip(primary, settings.sendsPosition());
         }
     }
@@ -478,12 +526,26 @@ public class ForegroundService extends Service {
         primaryCandidates.add(primary);
         String key = casterKey(primary);
         String table = settings.loadSourcetable(key);
+        appendCandidates(settings, primary, table, primaryCandidates);
+    }
+
+    private void buildFallbackCandidates(NtripSettings settings, NtripConfig fallback) {
+        fallbackCandidates.clear();
+        fallbackCandidateIndex = 0;
+        fallbackCandidates.add(fallback);
+        appendCandidates(settings, fallback,
+                settings.loadFallbackSourcetable(casterKey(fallback)), fallbackCandidates);
+    }
+
+    private void appendCandidates(NtripSettings settings, NtripConfig config, String table,
+                                  List<NtripConfig> candidates) {
         if (table.isEmpty()) {
             return;
         }
+        String key = casterKey(config);
         double[] position = settings.loadReferencePosition();
         MountpointSelector.Options options = new MountpointSelector.Options();
-        options.hasCredentials = primary.user != null && !primary.user.isEmpty();
+        options.hasCredentials = config.user != null && !config.user.isEmpty();
         options.nowMs = SystemClock.elapsedRealtime();
         Map<String, MountpointHealth> health = new HashMap<>();
         for (Mountpoint mountpoint : SourcetableParser.parse(table)) {
@@ -493,23 +555,8 @@ public class ForegroundService extends Service {
         options.health = health;
         List<List<Mountpoint>> tables = new ArrayList<>();
         tables.add(SourcetableParser.parse(table));
-        for (MountpointSelector.Candidate candidate : MountpointSelector.rank(
-                tables, position[0], position[1], options)) {
-            Mountpoint mountpoint = candidate.mountpoint;
-            NtripConfig candidateConfig = new NtripConfig(
-                    primary.host, primary.port, mountpoint.name,
-                    primary.user, primary.password, primary.tls);
-            boolean duplicate = false;
-            for (NtripConfig existing : primaryCandidates) {
-                if (existing.mountpoint.equals(candidateConfig.mountpoint)) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (!duplicate) {
-                primaryCandidates.add(candidateConfig);
-            }
-        }
+        MountpointSelector.appendCandidates(candidates, config,
+                MountpointSelector.rank(tables, position[0], position[1], options), MAX_CANDIDATES);
     }
 
     private void recordMountpointHealth(NtripConfig config, boolean success) {
