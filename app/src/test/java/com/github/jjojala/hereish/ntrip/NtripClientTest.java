@@ -55,6 +55,7 @@ public class NtripClientTest {
         NtripConfig config =
                 new NtripConfig("rtk2go.com", 2101, "AJanasz", "user", "pass", false);
         assertEquals("rtk2go.com:2101/AJanasz", config.endpointLabel());
+        assertEquals("rtk2go.com/AJanasz", config.sourceLabel());
     }
 
     @Test
@@ -65,6 +66,8 @@ public class NtripClientTest {
                 new NtripConfig("nls.example.fi", 2101, "NLS", "fallback", "fallback-pass", true);
         assertEquals("rtk2go.com:2101/NEAR", primary.endpointLabel());
         assertEquals("nls.example.fi:2101/NLS", fallback.endpointLabel());
+        assertEquals("rtk2go.com/NEAR", primary.sourceLabel());
+        assertEquals("nls.example.fi/NLS", fallback.sourceLabel());
         assertEquals("primary", primary.user);
         assertEquals("fallback", fallback.user);
     }

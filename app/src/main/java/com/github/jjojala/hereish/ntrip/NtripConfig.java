@@ -31,4 +31,9 @@ public final class NtripConfig {
     public String endpointLabel() {
         return host + ":" + port + "/" + mountpoint;
     }
+
+    /** Compact caster and mountpoint label for the main status view. */
+    public String sourceLabel() {
+        return host + "/" + mountpoint;
+    }
 }
