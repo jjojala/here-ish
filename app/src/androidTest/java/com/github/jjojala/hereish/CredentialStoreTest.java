@@ -6,13 +6,13 @@ package com.github.jjojala.hereish;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.app.AlertDialog;
-import android.app.Instrumentation;
 import android.content.DialogInterface;
 import android.os.Build;
 import android.view.WindowManager;
@@ -20,6 +20,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 
 import androidx.test.core.app.ApplicationProvider;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.rule.ActivityTestRule;
 import androidx.test.rule.GrantPermissionRule;
@@ -173,21 +174,22 @@ public class CredentialStoreTest {
     public void unsavedOrderSurvivesActivityRecreation() {
         settings.save(true, true, new NtripConfig("host", 2101, "a", "", "", false),
                 Arrays.asList("a", "b"));
-        SettingsActivity screen = activity.launchActivity(null);
-        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(
-                SettingsActivity.class.getName(), null, false);
-        instrumentation.runOnMainSync(() -> {
-            LinearLayout rows = screen.findViewById(R.id.ntrip_selected_mountpoints);
-            LinearLayout second = (LinearLayout) rows.getChildAt(1);
-            ((LinearLayout) second.getChildAt(1)).getChildAt(0).performClick();
-            screen.recreate();
-        });
-        SettingsActivity recreated = (SettingsActivity)
-                instrumentation.waitForMonitorWithTimeout(monitor, 15_000);
-        assertTrue(recreated != null && recreated != screen);
-        instrumentation.runOnMainSync(() -> recreated.save(null));
+        SettingsActivity[] original = new SettingsActivity[1];
+        try (ActivityScenario<SettingsActivity> scenario =
+                     ActivityScenario.launch(SettingsActivity.class)) {
+            scenario.onActivity(screen -> {
+                original[0] = screen;
+                LinearLayout rows = screen.findViewById(R.id.ntrip_selected_mountpoints);
+                LinearLayout second = (LinearLayout) rows.getChildAt(1);
+                ((LinearLayout) second.getChildAt(1)).getChildAt(0).performClick();
+            });
+            assertEquals(Arrays.asList("a", "b"), settings.loadMountpoints(false));
+            scenario.recreate();
+            scenario.onActivity(recreated -> {
+                assertNotSame(original[0], recreated);
+                recreated.save(null);
+            });
+        }
         assertEquals(Arrays.asList("b", "a"), settings.loadMountpoints(false));
-        instrumentation.removeMonitor(monitor);
     }
 }
