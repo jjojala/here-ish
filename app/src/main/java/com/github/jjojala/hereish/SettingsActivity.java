@@ -18,10 +18,11 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -36,6 +37,7 @@ import com.github.jjojala.hereish.ntrip.SourcetableParser;
 import com.github.jjojala.hereish.BuildConfig;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** All settings in one screen: receiver, NTRIP, alerts and system. Saved together. */
@@ -54,25 +56,31 @@ public class SettingsActivity extends Activity {
     private CheckBox btSecure;
     private EditText ntripHost;
     private EditText ntripPort;
-    private EditText ntripMountpoint;
-    private Spinner ntripMountpoints;
+    private Button ntripAddMountpoints;
+    private LinearLayout ntripSelectedMountpoints;
     private Spinner ntripFixGoal;
     private TextView ntripMountpointStatus;
     private EditText ntripUser;
     private EditText ntripPassword;
     private final List<Mountpoint> mountpoints = new ArrayList<>();
+    private final ArrayList<String> selectedMountpoints = new ArrayList<>();
+    private String primarySelectionCaster;
+    private String primaryTableCaster;
     private CheckBox ntripFallbackEnabled;
     private CheckBox ntripFallbackTls;
     private CheckBox ntripFallbackSendGga;
     private EditText ntripFallbackHost;
     private EditText ntripFallbackPort;
-    private EditText ntripFallbackMountpoint;
     private EditText ntripFallbackUser;
     private EditText ntripFallbackPassword;
-    private Spinner ntripFallbackMountpoints;
+    private Button ntripFallbackAddMountpoints;
+    private LinearLayout ntripFallbackSelectedMountpoints;
     private Spinner ntripFallbackFixGoal;
     private TextView ntripFallbackMountpointStatus;
     private final List<Mountpoint> fallbackMountpoints = new ArrayList<>();
+    private final ArrayList<String> selectedFallbackMountpoints = new ArrayList<>();
+    private String fallbackSelectionCaster;
+    private String fallbackTableCaster;
     private EditText ntripPoorFixTimeout;
     private EditText ntripRecoveryStable;
 
@@ -99,8 +107,8 @@ public class SettingsActivity extends Activity {
         btSecure = findViewById(R.id.bt_secure);
         ntripHost = findViewById(R.id.ntrip_host);
         ntripPort = findViewById(R.id.ntrip_port);
-        ntripMountpoint = findViewById(R.id.ntrip_mountpoint);
-        ntripMountpoints = findViewById(R.id.ntrip_mountpoints);
+        ntripAddMountpoints = findViewById(R.id.ntrip_add_mountpoints);
+        ntripSelectedMountpoints = findViewById(R.id.ntrip_selected_mountpoints);
         ntripFixGoal = findViewById(R.id.ntrip_fix_goal);
         ntripMountpointStatus = findViewById(R.id.ntrip_mountpoint_status);
         ntripUser = findViewById(R.id.ntrip_user);
@@ -110,10 +118,10 @@ public class SettingsActivity extends Activity {
         ntripFallbackSendGga = findViewById(R.id.ntrip_fallback_send_gga);
         ntripFallbackHost = findViewById(R.id.ntrip_fallback_host);
         ntripFallbackPort = findViewById(R.id.ntrip_fallback_port);
-        ntripFallbackMountpoint = findViewById(R.id.ntrip_fallback_mountpoint);
         ntripFallbackUser = findViewById(R.id.ntrip_fallback_user);
         ntripFallbackPassword = findViewById(R.id.ntrip_fallback_password);
-        ntripFallbackMountpoints = findViewById(R.id.ntrip_fallback_mountpoints);
+        ntripFallbackAddMountpoints = findViewById(R.id.ntrip_fallback_add_mountpoints);
+        ntripFallbackSelectedMountpoints = findViewById(R.id.ntrip_fallback_selected_mountpoints);
         ntripFallbackFixGoal = findViewById(R.id.ntrip_fallback_fix_goal);
         ntripFallbackMountpointStatus = findViewById(R.id.ntrip_fallback_mountpoint_status);
         ntripPoorFixTimeout = findViewById(R.id.ntrip_poor_fix_timeout);
@@ -138,7 +146,8 @@ public class SettingsActivity extends Activity {
         btSecure.setChecked(settings.bluetoothSecure());
         ntripHost.setText(c.host);
         ntripPort.setText(String.valueOf(c.port));
-        ntripMountpoint.setText(c.mountpoint);
+        selectedMountpoints.addAll(ntripSettings.loadMountpoints(false));
+        primarySelectionCaster = casterKey(c);
         ntripUser.setText(c.user);
         ntripPassword.setText(c.password);
 
@@ -149,7 +158,8 @@ public class SettingsActivity extends Activity {
         ntripFallbackSendGga.setChecked(ntripSettings.fallbackSendsPosition());
         ntripFallbackHost.setText(fallback.host);
         ntripFallbackPort.setText(String.valueOf(fallback.port));
-        ntripFallbackMountpoint.setText(fallback.mountpoint);
+        selectedFallbackMountpoints.addAll(ntripSettings.loadMountpoints(true));
+        fallbackSelectionCaster = casterKey(fallback);
         ntripFallbackUser.setText(fallback.user);
         ntripFallbackPassword.setText(fallback.password);
         String[] retainedPasswords = (String[]) getLastNonConfigurationInstance();
@@ -160,6 +170,8 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, R.string.ntrip_passwords_reloaded, Toast.LENGTH_LONG).show();
         }
         loadCachedFallbackMountpoints();
+        renderSelectedMountpoints(false);
+        renderSelectedMountpoints(true);
         ntripPoorFixTimeout.setText(String.valueOf(
                 ntripSettings.poorFixTimeoutMs() / 1000));
         ntripRecoveryStable.setText(String.valueOf(
@@ -180,6 +192,38 @@ public class SettingsActivity extends Activity {
     public Object onRetainNonConfigurationInstance() {
         return new String[]{ntripPassword.getText().toString(),
                 ntripFallbackPassword.getText().toString()};
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putStringArrayList("primary_mountpoints", selectedMountpoints);
+        state.putStringArrayList("fallback_mountpoints", selectedFallbackMountpoints);
+        state.putString("primary_selection_caster", primarySelectionCaster);
+        state.putString("fallback_selection_caster", fallbackSelectionCaster);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle state) {
+        super.onRestoreInstanceState(state);
+        ArrayList<String> primary = state.getStringArrayList("primary_mountpoints");
+        ArrayList<String> fallback = state.getStringArrayList("fallback_mountpoints");
+        if (primary != null && fallback != null) {
+            selectedMountpoints.clear();
+            selectedMountpoints.addAll(primary);
+            selectedFallbackMountpoints.clear();
+            selectedFallbackMountpoints.addAll(fallback);
+            primarySelectionCaster = state.getString("primary_selection_caster");
+            fallbackSelectionCaster = state.getString("fallback_selection_caster");
+            renderSelectedMountpoints(false);
+            renderSelectedMountpoints(true);
+        }
+        mountpoints.clear();
+        fallbackMountpoints.clear();
+        primaryTableCaster = null;
+        fallbackTableCaster = null;
+        loadCachedMountpoints();
+        loadCachedFallbackMountpoints();
     }
 
     @Override
@@ -242,7 +286,7 @@ public class SettingsActivity extends Activity {
         if (!cached.isEmpty()) {
             mountpoints.clear();
             mountpoints.addAll(SourcetableParser.parse(cached));
-            showMountpoints(mountpoints);
+            primaryTableCaster = casterKey(config);
             double[] position = lastKnownPosition();
             ntripMountpointStatus.setText(getString(R.string.ntrip_mountpoints_cached)
                     + (Double.isNaN(position[0]) ? ""
@@ -256,7 +300,7 @@ public class SettingsActivity extends Activity {
         if (!cached.isEmpty()) {
             fallbackMountpoints.clear();
             fallbackMountpoints.addAll(SourcetableParser.parse(cached));
-            showFallbackMountpoints(fallbackMountpoints);
+            fallbackTableCaster = casterKey(config);
             ntripFallbackMountpointStatus.setText(R.string.ntrip_mountpoints_cached);
         }
     }
@@ -267,25 +311,29 @@ public class SettingsActivity extends Activity {
             ntripFallbackMountpointStatus.setText(R.string.ntrip_mountpoints_failed);
             return;
         }
-        ntripFallbackMountpointStatus.setText("Loading mountpoints...");
-        ntripFallbackMountpoints.setEnabled(false);
+        ntripFallbackMountpointStatus.setText(R.string.ntrip_loading_mountpoints);
+        ntripFallbackAddMountpoints.setEnabled(false);
         new Thread(() -> {
             try {
                 String sourcetable = SourcetableFetcher.fetch(config);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     new NtripSettings(this).saveFallbackSourcetable(
                             casterKey(config), sourcetable);
+                    ntripFallbackAddMountpoints.setEnabled(true);
+                    if (!casterKey(config).equals(casterKey(currentFallbackConfig()))) return;
                     fallbackMountpoints.clear();
                     fallbackMountpoints.addAll(SourcetableParser.parse(sourcetable));
-                    showFallbackMountpoints(fallbackMountpoints);
+                    fallbackTableCaster = casterKey(config);
                     ntripFallbackMountpointStatus.setText(R.string.ntrip_mountpoints_refreshed);
-                    ntripFallbackMountpoints.setEnabled(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    ntripFallbackAddMountpoints.setEnabled(true);
+                    if (!casterKey(config).equals(casterKey(currentFallbackConfig()))) return;
                     ntripFallbackMountpointStatus.setText(e instanceof SourcetableFetcher.AuthenticationException
                             ? R.string.ntrip_credentials_rejected : R.string.ntrip_mountpoints_failed);
-                    ntripFallbackMountpoints.setEnabled(true);
                 });
             }
         }, "ntrip-fallback-sourcetable").start();
@@ -297,29 +345,33 @@ public class SettingsActivity extends Activity {
             ntripMountpointStatus.setText(R.string.ntrip_mountpoints_failed);
             return;
         }
-        ntripMountpointStatus.setText("Loading mountpoints...");
-        ntripMountpoints.setEnabled(false);
+        ntripMountpointStatus.setText(R.string.ntrip_loading_mountpoints);
+        ntripAddMountpoints.setEnabled(false);
         new Thread(() -> {
             try {
                 String sourcetable = SourcetableFetcher.fetch(config);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     new NtripSettings(this).saveSourcetable(casterKey(config), sourcetable);
+                    ntripAddMountpoints.setEnabled(true);
+                    if (!casterKey(config).equals(casterKey(currentNtripConfig()))) return;
                     mountpoints.clear();
                     mountpoints.addAll(SourcetableParser.parse(sourcetable));
-                    showMountpoints(mountpoints);
+                    primaryTableCaster = casterKey(config);
                     double[] position = lastKnownPosition();
                     ntripMountpointStatus.setText(getString(
                             R.string.ntrip_mountpoints_refreshed)
                             + (Double.isNaN(position[0])
                             ? " · " + getString(R.string.ntrip_mountpoints_no_position)
                             : " · distance from last GNSS fix"));
-                    ntripMountpoints.setEnabled(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    ntripAddMountpoints.setEnabled(true);
+                    if (!casterKey(config).equals(casterKey(currentNtripConfig()))) return;
                     ntripMountpointStatus.setText(e instanceof SourcetableFetcher.AuthenticationException
                             ? R.string.ntrip_credentials_rejected : R.string.ntrip_mountpoints_failed);
-                    ntripMountpoints.setEnabled(true);
                 });
             }
         }, "ntrip-sourcetable").start();
@@ -328,7 +380,7 @@ public class SettingsActivity extends Activity {
     private NtripConfig currentNtripConfig() {
         return new NtripConfig(
                 ntripHost.getText().toString().trim(), port(ntripPort, 2101),
-                ntripMountpoint.getText().toString().trim().replaceFirst("^/", ""),
+                selectedMountpoints.isEmpty() ? "" : selectedMountpoints.get(0),
                 ntripUser.getText().toString().trim(), ntripPassword.getText().toString(),
                 ntripTls.isChecked());
     }
@@ -337,7 +389,7 @@ public class SettingsActivity extends Activity {
         return new NtripConfig(
                 ntripFallbackHost.getText().toString().trim(),
                 port(ntripFallbackPort, 2101),
-                ntripFallbackMountpoint.getText().toString().trim().replaceFirst("^/", ""),
+                selectedFallbackMountpoints.isEmpty() ? "" : selectedFallbackMountpoints.get(0),
                 ntripFallbackUser.getText().toString().trim(),
                 ntripFallbackPassword.getText().toString(),
                 ntripFallbackTls.isChecked());
@@ -381,51 +433,36 @@ public class SettingsActivity extends Activity {
                 : new double[]{best.getLatitude(), best.getLongitude()};
     }
 
-    private void showFallbackMountpoints(List<Mountpoint> mountpointList) {
-        double[] position = lastKnownPosition();
-        List<Mountpoint> sortedMountpoints = MountpointSelector.sortByDistance(
-                mountpointList, position[0], position[1]);
-        List<String> names = new ArrayList<>();
-        for (Mountpoint mountpoint : sortedMountpoints) {
-            double distance = MountpointSelector.distanceKm(
-                    position[0], position[1], mountpoint.latitude, mountpoint.longitude);
-            String suffix = mountpoint.network ? " — network" : "";
-            names.add(mountpoint.name + " — " + mountpoint.format
-                    + (Double.isNaN(distance) ? suffix
-                    : String.format(java.util.Locale.ROOT, " — %.0f km%s", distance, suffix)));
-        }
-        ntripFallbackMountpoints.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, names));
-        ntripFallbackMountpoints.setOnItemSelectedListener(
-                new AdapterView.OnItemSelectedListener() {
-                    @Override
-                    public void onItemSelected(AdapterView<?> parent, View view,
-                                               int position, long id) {
-                        if (position >= 0 && position < sortedMountpoints.size()) {
-                            ntripFallbackMountpoint.setText(
-                                    sortedMountpoints.get(position).name);
-                        }
-                    }
-
-                    @Override
-                    public void onNothingSelected(AdapterView<?> parent) {
-                    }
-                });
-        String selected = ntripFallbackMountpoint.getText().toString();
-        for (int i = 0; i < sortedMountpoints.size(); i++) {
-            if (sortedMountpoints.get(i).name.equals(selected)) {
-                ntripFallbackMountpoints.setSelection(i);
-                break;
-            }
-        }
+    public void addPrimaryMountpoints(View view) {
+        showMountpointSelection(false);
     }
 
-    private void showMountpoints(List<Mountpoint> mountpointList) {
+    public void addFallbackMountpoints(View view) {
+        showMountpointSelection(true);
+    }
+
+    AlertDialog showMountpointSelection(boolean fallback) {
+        List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
+        String currentCaster = casterKey(fallback ? currentFallbackConfig() : currentNtripConfig());
+        String selectionCaster = fallback ? fallbackSelectionCaster : primarySelectionCaster;
+        if (!selected.isEmpty() && !currentCaster.equals(selectionCaster)) {
+            Toast.makeText(this, R.string.ntrip_mountpoints_changed_caster, Toast.LENGTH_LONG).show();
+            return null;
+        }
+        String tableCaster = fallback ? fallbackTableCaster : primaryTableCaster;
+        List<Mountpoint> table = fallback ? fallbackMountpoints : mountpoints;
+        if (!currentCaster.equals(tableCaster)) {
+            Toast.makeText(this, R.string.ntrip_no_available_mountpoints, Toast.LENGTH_LONG).show();
+            return null;
+        }
         double[] position = lastKnownPosition();
         List<Mountpoint> sortedMountpoints = MountpointSelector.sortByDistance(
-                mountpointList, position[0], position[1]);
+                table, position[0], position[1]);
+        List<String> available = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (Mountpoint mountpoint : sortedMountpoints) {
+            if (selected.contains(mountpoint.name) || available.contains(mountpoint.name)) continue;
+            available.add(mountpoint.name);
             double distance = MountpointSelector.distanceKm(
                     position[0], position[1], mountpoint.latitude, mountpoint.longitude);
             String suffix = mountpoint.network ? " — network" : "";
@@ -433,26 +470,75 @@ public class SettingsActivity extends Activity {
                     + (Double.isNaN(distance) ? suffix
                     : String.format(java.util.Locale.ROOT, " — %.0f km%s", distance, suffix)));
         }
-        ntripMountpoints.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, names));
-        ntripMountpoints.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (position >= 0 && position < sortedMountpoints.size()) {
-                    ntripMountpoint.setText(sortedMountpoints.get(position).name);
-                }
-            }
+        if (names.isEmpty()) {
+            Toast.makeText(this, R.string.ntrip_no_available_mountpoints, Toast.LENGTH_LONG).show();
+            return null;
+        }
+        boolean[] checked = new boolean[names.size()];
+        return new AlertDialog.Builder(this)
+                .setTitle(R.string.ntrip_add_mountpoints)
+                .setMultiChoiceItems(names.toArray(new String[0]), checked,
+                        (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    if (!currentCaster.equals(casterKey(
+                            fallback ? currentFallbackConfig() : currentNtripConfig()))) return;
+                    for (int i = 0; i < checked.length; i++) {
+                        if (checked[i]) selected.add(available.get(i));
+                    }
+                    if (fallback) fallbackSelectionCaster = currentCaster;
+                    else primarySelectionCaster = currentCaster;
+                    renderSelectedMountpoints(fallback);
+                }).show();
+    }
 
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
-        String selected = ntripMountpoint.getText().toString();
-        for (int i = 0; i < sortedMountpoints.size(); i++) {
-            if (sortedMountpoints.get(i).name.equals(selected)) {
-                ntripMountpoints.setSelection(i);
-                break;
-            }
+    private void renderSelectedMountpoints(boolean fallback) {
+        List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
+        LinearLayout container = fallback ? ntripFallbackSelectedMountpoints : ntripSelectedMountpoints;
+        container.removeAllViews();
+        if (selected.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.ntrip_no_mountpoints);
+            container.addView(empty);
+            return;
+        }
+        for (int i = 0; i < selected.size(); i++) {
+            final int index = i;
+            String name = selected.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            TextView label = new TextView(this);
+            label.setText(getString(R.string.ntrip_selected_mountpoint, i + 1, name));
+            row.addView(label);
+            LinearLayout controls = new LinearLayout(this);
+            Button up = new Button(this);
+            up.setText(R.string.ntrip_move_up);
+            up.setContentDescription(getString(R.string.ntrip_move_up_description, name));
+            up.setEnabled(i > 0);
+            up.setOnClickListener(v -> {
+                Collections.swap(selected, index, index - 1);
+                renderSelectedMountpoints(fallback);
+            });
+            controls.addView(up);
+            Button down = new Button(this);
+            down.setText(R.string.ntrip_move_down);
+            down.setContentDescription(getString(R.string.ntrip_move_down_description, name));
+            down.setEnabled(i + 1 < selected.size());
+            down.setOnClickListener(v -> {
+                Collections.swap(selected, index, index + 1);
+                renderSelectedMountpoints(fallback);
+            });
+            controls.addView(down);
+            Button remove = new Button(this);
+            remove.setText(R.string.ntrip_remove);
+            remove.setContentDescription(getString(R.string.ntrip_remove_description, name));
+            remove.setOnClickListener(v -> {
+                selected.remove(index);
+                renderSelectedMountpoints(fallback);
+            });
+            controls.addView(remove);
+            row.addView(controls);
+            container.addView(row);
         }
     }
 
@@ -461,6 +547,19 @@ public class SettingsActivity extends Activity {
     }
 
     private void saveSettings() {
+        if ((ntripEnabled.isChecked() && selectedMountpoints.isEmpty())
+                || (ntripEnabled.isChecked() && ntripFallbackEnabled.isChecked()
+                && selectedFallbackMountpoints.isEmpty())) {
+            Toast.makeText(this, R.string.ntrip_mountpoints_required, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if ((!selectedMountpoints.isEmpty()
+                && !casterKey(currentNtripConfig()).equals(primarySelectionCaster))
+                || (!selectedFallbackMountpoints.isEmpty()
+                && !casterKey(currentFallbackConfig()).equals(fallbackSelectionCaster))) {
+            Toast.makeText(this, R.string.ntrip_mountpoints_changed_caster, Toast.LENGTH_LONG).show();
+            return;
+        }
         String source = tcp.isChecked() ? GnssSettings.TCP
                 : bluetooth.isChecked() ? GnssSettings.BLUETOOTH : GnssSettings.SIMULATED;
         int selected = devices.getSelectedItemPosition();
@@ -469,14 +568,11 @@ public class SettingsActivity extends Activity {
         new GnssSettings(this).save(source, tcpHost.getText().toString().trim(),
                 port(tcpPort, 10110), address, btSecure.isChecked());
 
-        new NtripSettings(this).save(ntripEnabled.isChecked(), ntripSendGga.isChecked(), new NtripConfig(
-                ntripHost.getText().toString().trim(), port(ntripPort, 2101),
-                ntripMountpoint.getText().toString().trim().replaceFirst("^/", ""),
-                ntripUser.getText().toString().trim(), ntripPassword.getText().toString(),
-                ntripTls.isChecked()));
+        new NtripSettings(this).save(ntripEnabled.isChecked(), ntripSendGga.isChecked(),
+                currentNtripConfig(), selectedMountpoints);
         new NtripSettings(this).saveFallback(
                 ntripFallbackEnabled.isChecked(), ntripFallbackSendGga.isChecked(),
-                currentFallbackConfig());
+                currentFallbackConfig(), selectedFallbackMountpoints);
         NtripSettings ntripSettings = new NtripSettings(this);
         ntripSettings.saveFixGoals(FixGoal.values()[ntripFixGoal.getSelectedItemPosition()],
                 FixGoal.values()[ntripFallbackFixGoal.getSelectedItemPosition()]);

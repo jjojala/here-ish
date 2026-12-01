@@ -39,7 +39,7 @@ warranty notice and source repository address.
 * NTRIP v1/v2 support, with or without TLS
 * Support for primary and failover NTRIP casters (tested with RTK2GO)
 * Show mountpoint's distance from current location (if known) and lists mountoints ordered by distance
-* Automatically re-selects next closest mountpoint on mountont failure, eventually selects (reliable) failover caster (e.g. provided by national land survey agency)
+* Tries user-ranked mountpoints in order before selecting a fallback caster (e.g. provided by a national land survey agency)
 * Supports sending periodic location updates to base-station (usefull e.g. with VRS's)
 * Support for receiving NMEA sentences via TCP connection
 * Supprt simulated NMEA sentenses (for testing and demonstrating)
@@ -176,11 +176,19 @@ goal and a firmer alarm-stream alert for the fallback goal. If corrections
 that were flowing are lost completely, a descending error tone sounds at once
 and every 30 seconds until they return. Startup and caster changes begin a
 new assessment, and a stale-fix alarm is unaffected. With NTRIP disabled,
-the existing alerts for any degradation remain in effect. The goal does not
-change failover or guarantee accuracy. The corrections indicator requires
+the existing alerts for any degradation remain in effect. The goal also drives
+candidate failover, but does not guarantee accuracy. The corrections indicator requires
 recent incoming data and a fresh GGA fix meeting the active profile's goal.
 The main corrections status shows the active primary or fallback caster and
-mountpoint, including automatically selected alternatives.
+mountpoint.
+
+In Settings, refresh each caster's sourcetable, then use **Add from
+sourcetable** to select mountpoints. Use the up, down and remove controls to
+set the preferred order; the two profiles have independent lists. Save the
+settings and restart the service to apply changes. Previously configured
+single mountpoints are retained as the first entry. Changing a caster requires
+removing its old selections and selecting entries from the new sourcetable.
+Refreshing a table does not remove a selected mountpoint that is absent from it.
 Incoming bytes do not prove that the receiver accepted or used the corrections.
 Sourcetable browsing retries with NTRIP 1 when an NTRIP 2 response is not
 labeled as a sourcetable. If the retry returns an `ICY 200` correction-stream
@@ -199,20 +207,20 @@ Connection and response timeouts are 30 seconds; an established
 stream can be silent for 90 seconds before reconnecting. Transient DNS, network
 and idle failures are reported separately and retried with a 1–30 second
 backoff. A sourcetable returned instead of corrections is not forwarded to the
-receiver. A complete table is cached for that profile and used to refresh its
-ranked alternatives; incomplete responses leave the cache unchanged. An
-unavailable mountpoint advances to the next ranked candidate after 30 seconds.
-Each attempt round considers the configured mountpoint and up to two
-alternatives, reranked by health on later rounds.
+receiver. A complete table is cached for browsing; incomplete responses leave
+the cache unchanged. An unavailable mountpoint advances to the next selected
+candidate after 30 seconds. Only the user's selected mountpoints are tried, in
+the saved order; distance and health do not reorder or add candidates.
 When primary candidates are exhausted, the configured fallback is selected.
 Fallback candidates are also tried in order, and temporary failures are retried.
 Authentication rejection and HTTP 404/410 remain fatal to that connection.
-Three transient failures, a fatal failure with no next mountpoint, or a
-persistently poor fix can also select the configured fallback.
+Three transient failures, a fatal failure, or a persistently poor fix advances
+to the next selected mountpoint before switching profiles. If no fallback is
+available, exhausted lists are retried in order.
 
-The default poor-fix timeout is 60 seconds. An acceptable fix means at least
-DGPS quality (GGA quality 2, 4 or 5), not a claim that the caster meets a
-particular accuracy specification. On fallback, an acceptable fix and incoming
+The default poor-fix timeout is 60 seconds per candidate. An acceptable fix
+meets the active profile's configured goal, not a claim that the caster meets
+a particular accuracy specification. On fallback, an acceptable fix and incoming
 data must persist for the configured recovery period (default 120 seconds)
 before trying a primary again. A failed fallback can also trigger a timed
 primary trial. A trial is not considered recovered until primary data and an
@@ -221,12 +229,10 @@ cannot establish primary health. Failed trials increase the minimum interval
 before the next trial from 2 minutes up to 15 minutes; sustained primary
 recovery resets it.
 
-Automatic alternative fixed-base selection uses the existing 40 km ranking
-limit when the rover position is known. The explicitly selected primary is not
-rejected by distance: sourcetable coordinates and network/VRS coverage are not
-reliable enough to infer a universal caster distance limit. Similarly, stream
-metadata does not establish a guaranteed fix accuracy, so prolonged poor GGA
-quality is used rather than comparing the fix to assumed mountpoint specs.
+The sourcetable browser shows available distances when a position is known,
+but does not exclude candidates by distance. Sourcetable coordinates and
+network/VRS coverage do not establish a universal distance limit or guaranteed
+accuracy, so prolonged poor GGA quality drives switching instead.
 
 The JVM tests exercise delayed responses and intermittent data, dropped
 connections, temporary DNS errors and silent streams using local casters.

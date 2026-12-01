@@ -10,6 +10,13 @@ import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.MountpointHealth;
 import com.github.jjojala.hereish.nmea.FixGoal;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /** NTRIP settings in app-private preferences, with Keystore-encrypted credentials. */
 final class NtripSettings {
     private static final String FILE = "ntrip";
@@ -42,12 +49,18 @@ final class NtripSettings {
     }
 
     void save(boolean enabled, boolean sendPosition, NtripConfig c) {
+        save(enabled, sendPosition, c, c.mountpoint.isEmpty()
+                ? Collections.emptyList() : Collections.singletonList(c.mountpoint));
+    }
+
+    void save(boolean enabled, boolean sendPosition, NtripConfig c, List<String> mountpoints) {
         credentials.save("", c.user, c.password, prefs.edit()
                 .putBoolean("enabled", enabled)
                 .putBoolean("send_gga", sendPosition)
                 .putString("host", c.host)
                 .putInt("port", c.port)
-                .putString("mountpoint", c.mountpoint)
+                .putString("mountpoint", mountpoints.isEmpty() ? "" : mountpoints.get(0))
+                .putString("mountpoint_list", new JSONArray(mountpoints).toString())
                 .putBoolean("tls", c.tls));
     }
 
@@ -102,13 +115,44 @@ final class NtripSettings {
     }
 
     void saveFallback(boolean enabled, boolean sendPosition, NtripConfig c) {
+        saveFallback(enabled, sendPosition, c, c.mountpoint.isEmpty()
+                ? Collections.emptyList() : Collections.singletonList(c.mountpoint));
+    }
+
+    void saveFallback(boolean enabled, boolean sendPosition, NtripConfig c,
+                      List<String> mountpoints) {
         credentials.save("fallback_", c.user, c.password, prefs.edit()
                 .putBoolean("fallback_enabled", enabled)
                 .putBoolean("fallback_send_gga", sendPosition)
                 .putString("fallback_host", c.host)
                 .putInt("fallback_port", c.port)
-                .putString("fallback_mountpoint", c.mountpoint)
+                .putString("fallback_mountpoint", mountpoints.isEmpty() ? "" : mountpoints.get(0))
+                .putString("fallback_mountpoint_list", new JSONArray(mountpoints).toString())
                 .putBoolean("fallback_tls", c.tls));
+    }
+
+    List<String> loadMountpoints(boolean fallback) {
+        String prefix = fallback ? "fallback_" : "";
+        String key = prefix + "mountpoint_list";
+        if (!prefs.contains(key)) {
+            String legacy = prefs.getString(prefix + "mountpoint", "");
+            return legacy.isEmpty() ? new ArrayList<>()
+                    : new ArrayList<>(Collections.singletonList(legacy));
+        }
+        try {
+            JSONArray array = new JSONArray(prefs.getString(key, "[]"));
+            List<String> result = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                String name = array.getString(i);
+                if (name.isEmpty() || result.contains(name)) {
+                    throw new JSONException("Invalid or duplicate mountpoint");
+                }
+                result.add(name);
+            }
+            return result;
+        } catch (JSONException e) {
+            throw new IllegalStateException("Invalid saved mountpoint list for " + prefix, e);
+        }
     }
 
     void saveSourcetable(String casterKey, String sourcetable) {

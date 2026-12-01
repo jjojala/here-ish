@@ -121,23 +121,24 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:layout_height="wrap_content"
             android:text="@string/ntrip_tls" />
 
-        <EditText
-            android:id="@+id/ntrip_mountpoint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/ntrip_mountpoint"
-            android:inputType="text" />
-
         <Button
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:onClick="refreshMountpoints"
             android:text="@string/ntrip_refresh_mountpoints" />
 
-        <Spinner
-            android:id="@+id/ntrip_mountpoints"
+        <Button
+            android:id="@+id/ntrip_add_mountpoints"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="addPrimaryMountpoints"
+            android:text="@string/ntrip_add_mountpoints" />
+
+        <LinearLayout
+            android:id="@+id/ntrip_selected_mountpoints"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
 
         <TextView
             android:id="@+id/ntrip_mountpoint_status"
@@ -204,13 +205,6 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:layout_height="wrap_content"
             android:text="@string/ntrip_tls" />
 
-        <EditText
-            android:id="@+id/ntrip_fallback_mountpoint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/ntrip_fallback_mountpoint"
-            android:inputType="text" />
-
         <CheckBox
             android:id="@+id/ntrip_fallback_send_gga"
             android:layout_width="match_parent"
@@ -238,10 +232,18 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
             android:onClick="refreshFallbackMountpoints"
             android:text="@string/ntrip_refresh_mountpoints" />
 
-        <Spinner
-            android:id="@+id/ntrip_fallback_mountpoints"
+        <Button
+            android:id="@+id/ntrip_fallback_add_mountpoints"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:onClick="addFallbackMountpoints"
+            android:text="@string/ntrip_add_mountpoints" />
+
+        <LinearLayout
+            android:id="@+id/ntrip_fallback_selected_mountpoints"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
 
         <TextView
             android:id="@+id/ntrip_fallback_mountpoint_status"
