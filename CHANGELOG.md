@@ -10,6 +10,14 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
+## Unreleased
+
+### Added
+
+- Evaluate a profile's selected mountpoints against a stationary, known antenna
+  position and optionally apply a suggested order based on fix reliability and
+  95th-percentile horizontal error.
+
 ## 0.6.0
 
 ### Added

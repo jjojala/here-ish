@@ -8,11 +8,15 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.app.AlertDialog;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -31,6 +35,7 @@ import android.widget.Toast;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.nmea.FixGoal;
 import com.github.jjojala.hereish.ntrip.Mountpoint;
+import com.github.jjojala.hereish.ntrip.MountpointEvaluation;
 import com.github.jjojala.hereish.ntrip.MountpointSelector;
 import com.github.jjojala.hereish.ntrip.SourcetableFetcher;
 import com.github.jjojala.hereish.ntrip.SourcetableParser;
@@ -85,6 +90,43 @@ public class SettingsActivity extends Activity {
     private EditText ntripRecoveryStable;
 
     private CheckBox audio;
+    private AlertDialog evaluationProgress;
+    private boolean evaluationActive;
+    private boolean evaluationBound;
+    private boolean evaluationFallback;
+    private EvaluationService.LocalBinder evaluationBinder;
+    private final ServiceConnection evaluationConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder service) {
+            if (!evaluationActive) return;
+            evaluationBinder = (EvaluationService.LocalBinder) service;
+            evaluationBinder.setListener(new EvaluationService.Listener() {
+                @Override public void onProgress(int index, int count, String mountpoint,
+                                                 boolean measuring) {
+                    if (evaluationProgress != null) {
+                        evaluationProgress.setMessage(getString(R.string.evaluation_progress,
+                                index, count, mountpoint, getString(measuring
+                                        ? R.string.evaluation_measuring : R.string.evaluation_acquiring)));
+                    }
+                }
+                @Override public void onComplete(List<MountpointEvaluation.Result> results) {
+                    boolean fallback = evaluationFallback;
+                    stopEvaluation();
+                    showEvaluationResults(fallback, results);
+                }
+                @Override public void onError(String message) {
+                    stopEvaluation();
+                    Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            if (evaluationActive) {
+                stopEvaluation();
+                Toast.makeText(SettingsActivity.this, R.string.evaluation_interrupted,
+                        Toast.LENGTH_LONG).show();
+            }
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -192,6 +234,15 @@ public class SettingsActivity extends Activity {
     public Object onRetainNonConfigurationInstance() {
         return new String[]{ntripPassword.getText().toString(),
                 ntripFallbackPassword.getText().toString()};
+    }
+
+    @Override
+    protected void onStop() {
+        if (evaluationActive) {
+            stopEvaluation();
+            Toast.makeText(this, R.string.evaluation_interrupted, Toast.LENGTH_LONG).show();
+        }
+        super.onStop();
     }
 
     @Override
@@ -439,6 +490,185 @@ public class SettingsActivity extends Activity {
 
     public void addFallbackMountpoints(View view) {
         showMountpointSelection(true);
+    }
+
+    public void evaluatePrimary(View view) { prepareEvaluation(false); }
+
+    public void evaluateFallback(View view) { prepareEvaluation(true); }
+
+    private void prepareEvaluation(boolean fallback) {
+        NtripSettings settings = new NtripSettings(this);
+        GnssSettings gnss = new GnssSettings(this);
+        NtripConfig saved = fallback ? settings.loadFallback() : settings.load();
+        NtripConfig current = fallback ? currentFallbackConfig() : currentNtripConfig();
+        List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
+        if (!saved.isComplete() || selected.isEmpty()
+                || GnssSettings.SIMULATED.equals(gnss.source())) {
+            Toast.makeText(this, R.string.evaluation_need_receiver, Toast.LENGTH_LONG).show();
+            return;
+        }
+        String source = tcp.isChecked() ? GnssSettings.TCP
+                : bluetooth.isChecked() ? GnssSettings.BLUETOOTH : GnssSettings.SIMULATED;
+        int device = devices.getSelectedItemPosition();
+        String address = device >= 0 && device < addresses.size() ? addresses.get(device) : "";
+        boolean matches = source.equals(gnss.source())
+                && (!GnssSettings.TCP.equals(source)
+                || (tcpHost.getText().toString().trim().equals(gnss.tcpHost())
+                && port(tcpPort, 10110) == gnss.tcpPort()))
+                && (!GnssSettings.BLUETOOTH.equals(source)
+                || (address.equals(gnss.bluetoothAddress())
+                && btSecure.isChecked() == gnss.bluetoothSecure()))
+                && current.host.equals(saved.host) && current.port == saved.port
+                && current.tls == saved.tls && current.user.equals(saved.user)
+                && current.password.equals(saved.password)
+                && selected.equals(settings.loadMountpoints(fallback))
+                && (fallback ? ntripFallbackSendGga.isChecked() == settings.fallbackSendsPosition()
+                : ntripSendGga.isChecked() == settings.sendsPosition())
+                && (fallback ? ntripFallbackFixGoal : ntripFixGoal).getSelectedItemPosition()
+                == settings.fixGoal(fallback).ordinal();
+        if (!matches) {
+            Toast.makeText(this, R.string.evaluation_save_first, Toast.LENGTH_LONG).show();
+            return;
+        }
+        ArrayList<String> permissions = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (GnssSettings.BLUETOOTH.equals(source) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (!permissions.isEmpty()) {
+            requestPermissions(permissions.toArray(new String[0]), 2);
+            Toast.makeText(this, R.string.evaluation_permission, Toast.LENGTH_LONG).show();
+            return;
+        }
+        showEvaluationInput(fallback);
+    }
+
+    private void showEvaluationInput(boolean fallback) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        form.setPadding(padding, 0, padding, 0);
+        TextView instructions = new TextView(this);
+        instructions.setText(R.string.evaluation_instructions);
+        form.addView(instructions);
+        EditText latitude = new EditText(this);
+        latitude.setHint(R.string.evaluation_latitude);
+        latitude.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        form.addView(latitude);
+        EditText longitude = new EditText(this);
+        longitude.setHint(R.string.evaluation_longitude);
+        longitude.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        form.addView(longitude);
+        CheckBox stationary = new CheckBox(this);
+        stationary.setText(R.string.evaluation_confirm_stationary);
+        form.addView(stationary);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.evaluation_title)
+                .setView(form).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.evaluation_start, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    double lat;
+                    double lon;
+                    try {
+                        lat = Double.parseDouble(latitude.getText().toString().trim());
+                        lon = Double.parseDouble(longitude.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        Toast.makeText(this, R.string.evaluation_invalid_reference,
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!stationary.isChecked() || !Double.isFinite(lat) || Math.abs(lat) > 90
+                            || !Double.isFinite(lon) || Math.abs(lon) > 180) {
+                        Toast.makeText(this, R.string.evaluation_invalid_reference,
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    dialog.dismiss();
+                    startEvaluation(fallback, lat, lon);
+                }));
+        dialog.show();
+    }
+
+    void startEvaluation(boolean fallback, double latitude, double longitude) {
+        if (ForegroundService.isRunning()) {
+            Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        evaluationFallback = fallback;
+        evaluationActive = true;
+        evaluationProgress = new AlertDialog.Builder(this).setTitle(R.string.evaluation_title)
+                .setMessage(R.string.evaluation_acquiring)
+                .setCancelable(false)
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> stopEvaluation())
+                .show();
+        Intent intent = new Intent(this, EvaluationService.class)
+                .putExtra(EvaluationService.EXTRA_FALLBACK, fallback)
+                .putExtra(EvaluationService.EXTRA_LATITUDE, latitude)
+                .putExtra(EvaluationService.EXTRA_LONGITUDE, longitude);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
+            else startService(intent);
+            evaluationBound = bindService(intent, evaluationConnection, 0);
+            if (!evaluationBound) {
+                stopEvaluation();
+                Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
+            }
+        } catch (IllegalStateException | SecurityException e) {
+            android.util.Log.e("SettingsActivity", "Could not start evaluation", e);
+            stopEvaluation();
+            Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopEvaluation() {
+        evaluationActive = false;
+        if (evaluationBinder != null) {
+            evaluationBinder.setListener(null);
+            evaluationBinder = null;
+        }
+        if (evaluationBound) {
+            unbindService(evaluationConnection);
+            evaluationBound = false;
+        }
+        stopService(new Intent(this, EvaluationService.class));
+        if (evaluationProgress != null) {
+            evaluationProgress.dismiss();
+            evaluationProgress = null;
+        }
+    }
+
+    private void showEvaluationResults(boolean fallback, List<MountpointEvaluation.Result> results) {
+        StringBuilder text = new StringBuilder(getString(R.string.evaluation_results_explanation));
+        for (MountpointEvaluation.Result result : results) {
+            text.append("\n\n");
+            if (result.reliable) {
+                text.append(getString(R.string.evaluation_result_success, result.mountpoint,
+                        result.percentile95Meters, result.reliableFraction * 100, result.samples,
+                        result.detail == null ? "" : " · " + result.detail));
+            } else {
+                text.append(getString(R.string.evaluation_result_incomplete, result.mountpoint,
+                        result.reliableFraction * 100, result.samples,
+                        result.detail == null ? "" : " · " + result.detail));
+            }
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.evaluation_results_title)
+                .setMessage(text.toString()).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.evaluation_apply, (dialog, which) -> {
+                    List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
+                    selected.clear();
+                    for (MountpointEvaluation.Result result : results) selected.add(result.mountpoint);
+                    renderSelectedMountpoints(fallback);
+                    Toast.makeText(this, R.string.evaluation_saved_after_save, Toast.LENGTH_LONG).show();
+                }).show();
     }
 
     AlertDialog showMountpointSelection(boolean fallback) {

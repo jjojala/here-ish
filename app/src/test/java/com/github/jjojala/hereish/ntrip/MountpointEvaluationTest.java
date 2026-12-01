@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
+
+package com.github.jjojala.hereish.ntrip;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+public class MountpointEvaluationTest {
+    private static MountpointEvaluation evaluation(String... names) {
+        return new MountpointEvaluation(Arrays.asList(names), 60, 24, 3, 0);
+    }
+
+    @Test public void requiresBytesAndPostSettlingFreshGoalFix() {
+        MountpointEvaluation e = evaluation("a");
+        e.fix(60, 24, 5, 29_000);
+        e.data(29_000);
+        assertFalse(e.tick(30_000));
+        assertFalse(e.measuring());
+        e.fix(60, 24, 5, 30_000);
+        assertFalse(e.tick(30_000));
+        assertTrue(e.measuring());
+    }
+
+    @Test public void timeoutIncludesConnectionAndSettling() {
+        MountpointEvaluation e = evaluation("a");
+        e.fix(60, 24, 5, 60_000);
+        assertFalse(e.tick(119_999));
+        assertTrue(e.tick(120_000));
+        assertTrue(e.complete());
+        assertFalse(e.results().get(0).reliable);
+    }
+
+    private static void runMeasurement(MountpointEvaluation e, long start, double longitudeOffset,
+                                       int unavailableSeconds, boolean distinct) {
+        e.data(start + 30_000);
+        e.fix(60, 24 + longitudeOffset, 5, start + 30_000);
+        e.tick(start + 30_000);
+        for (int i = 1; i <= 120; i++) {
+            long now = start + 30_000 + i * 1_000;
+            if (i <= unavailableSeconds) {
+                e.disconnected("connection interrupted");
+            } else {
+                e.data(now);
+                if (distinct || i == unavailableSeconds + 1) {
+                    e.fix(60, 24 + longitudeOffset, 5, now);
+                }
+            }
+            boolean done = e.tick(now);
+            assertEquals(i == 120, done);
+        }
+    }
+
+    @Test public void ranksReliableByPercentileAndKeepsFailuresStable() {
+        MountpointEvaluation e = evaluation("far", "failed-a", "near", "failed-b");
+        runMeasurement(e, 0, 0.0001, 0, true);
+        e.beginNext(150_000);
+        assertTrue(e.tick(270_000));
+        e.beginNext(270_000);
+        runMeasurement(e, 270_000, 0.00001, 0, true);
+        e.beginNext(420_000);
+        assertTrue(e.tick(540_000));
+        List<MountpointEvaluation.Result> results = e.results();
+        assertEquals("near", results.get(0).mountpoint);
+        assertEquals("far", results.get(1).mountpoint);
+        assertTrue(results.get(0).reliable);
+        assertTrue(results.get(0).percentile95Meters < results.get(1).percentile95Meters);
+        assertEquals("failed-a", results.get(2).mountpoint);
+        assertEquals("failed-b", results.get(3).mountpoint);
+    }
+
+    @Test public void reliabilityThresholdIsInclusiveAndRequiresDistinctSamples() {
+        MountpointEvaluation pass = evaluation("a");
+        runMeasurement(pass, 0, 0, 12, true);
+        assertTrue(pass.results().get(0).reliable);
+        assertEquals(0.9, pass.results().get(0).reliableFraction, 0.00001);
+        MountpointEvaluation fail = evaluation("a");
+        runMeasurement(fail, 0, 0, 13, true);
+        assertFalse(fail.results().get(0).reliable);
+        MountpointEvaluation noSamples = evaluation("a");
+        runMeasurement(noSamples, 0, 0, 0, false);
+        assertFalse(noSamples.results().get(0).reliable);
+    }
+
+    @Test public void callbacksDelayedByMultipleSecondsDoNotFabricateReliableTime() {
+        MountpointEvaluation e = evaluation("a");
+        e.data(30_000);
+        e.fix(60, 24, 5, 30_000);
+        e.tick(30_000);
+        e.data(150_000);
+        e.fix(60, 24, 5, 150_000);
+        assertTrue(e.tick(150_000));
+        assertEquals(0, e.results().get(0).reliableFraction, 0);
+    }
+
+    @Test public void reliabilityAloneDoesNotReplaceSixtyDistinctSamples() {
+        MountpointEvaluation e = evaluation("a");
+        e.data(30_000);
+        e.fix(60, 24, 5, 30_000);
+        e.tick(30_000);
+        for (int i = 1; i <= 120; i++) {
+            long now = 30_000 + i * 1_000;
+            e.data(now);
+            if (i % 2 == 0) e.fix(60, 24, 5, now);
+            e.tick(now);
+        }
+        MountpointEvaluation.Result result = e.results().get(0);
+        assertEquals(1.0, result.reliableFraction, 0.00001);
+        assertEquals(60, result.samples);
+        assertTrue(result.reliable);
+        MountpointEvaluation sparse = evaluation("b");
+        sparse.data(30_000);
+        sparse.fix(60, 24, 5, 30_000);
+        sparse.tick(30_000);
+        for (int i = 1; i <= 120; i++) {
+            long now = 30_000 + i * 1_000;
+            sparse.data(now);
+            if (i % 3 == 0) sparse.fix(60, 24, 5, now);
+            sparse.tick(now);
+        }
+        assertEquals(1.0, sparse.results().get(0).reliableFraction, 0.00001);
+        assertEquals(40, sparse.results().get(0).samples);
+        assertFalse(sparse.results().get(0).reliable);
+    }
+
+    @Test public void newMountpointMustSupplyFreshDataAndFix() {
+        MountpointEvaluation e = evaluation("a", "b");
+        e.tick(120_000);
+        e.beginNext(120_000);
+        e.fix(60, 24, 5, 151_000);
+        e.tick(151_000);
+        assertFalse(e.measuring());
+        e.data(152_000);
+        e.tick(152_000);
+        assertFalse(e.measuring());
+        e.fix(60, 24, 5, 153_000);
+        e.tick(153_000);
+        assertTrue(e.measuring());
+    }
+
+    @Test public void percentileUsesNearestRankAndCountsDistinctPositions() {
+        MountpointEvaluation e = evaluation("a");
+        e.data(30_000);
+        e.fix(60, 24, 5, 30_000);
+        e.tick(30_000);
+        for (int i = 1; i <= 120; i++) {
+            long now = 30_000 + i * 1_000;
+            e.data(now);
+            e.fix(60, 24 + (i > 114 ? 0.001 : 0.00001), 5, now);
+            e.tick(now);
+        }
+        MountpointEvaluation.Result result = e.results().get(0);
+        assertEquals(119, result.samples);
+        assertTrue(result.reliable);
+        assertEquals(MountpointEvaluation.horizontalDistanceMeters(60, 24, 60, 24.00001),
+                result.percentile95Meters, 0.000001);
+    }
+
+    @Test public void rejectsInvalidInputAndHandlesLongitudeWrap() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new MountpointEvaluation(Collections.emptyList(), 0, 0, 2, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new MountpointEvaluation(Collections.singletonList("a"), 91, 0, 2, 0));
+        assertEquals(0, MountpointEvaluation.horizontalDistanceMeters(60, 24, 60, 24), 0);
+        assertEquals(222.6, MountpointEvaluation.horizontalDistanceMeters(0, 179.999,
+                0, -179.999), 1);
+    }
+}
