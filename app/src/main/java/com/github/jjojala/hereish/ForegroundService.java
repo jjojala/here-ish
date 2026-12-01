@@ -120,21 +120,7 @@ public class ForegroundService extends Service {
         }
 
         public CorrectionStatus.State correctionState() {
-            if (ntripConfigurationError || correctionConnection == NtripClient.State.FAILED) {
-                return CorrectionStatus.State.FAILED;
-            }
-            boolean connected = correctionConnection == NtripClient.State.CONNECTED;
-            long now = SystemClock.elapsedRealtime();
-            boolean dataFresh = CorrectionStatus.dataFresh(
-                    correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS);
-            if (correctionRetrying || (connected && CorrectionStatus.dataInterrupted(
-                    correctionConnectedMs, correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS))) {
-                return CorrectionStatus.State.INTERRUPTED;
-            }
-            return CorrectionStatus.classify(ntrip != null,
-                    correctionConnection == NtripClient.State.CONNECTING, connected,
-                    correctionConnection == NtripClient.State.FAILED, dataFresh,
-                    ntripFixFreshness.isStale(), hasGgaFix, lastGgaQuality, correctionGoal());
+            return currentCorrectionState();
         }
 
         /** Registers the listener (or clears it with null); delivers the latest fix at once. */
@@ -216,6 +202,15 @@ public class ForegroundService extends Service {
             if (fixFreshness.isStale()) {
                 alert(alerts.onStale(SystemClock.elapsedRealtime()));
             }
+            if (ntrip != null) {
+                CorrectionStatus.State correction = currentCorrectionState();
+                boolean lost = correction == CorrectionStatus.State.INTERRUPTED
+                        || correction == CorrectionStatus.State.FAILED;
+                boolean flowing = correction == CorrectionStatus.State.WAITING_FIX
+                        || correction == CorrectionStatus.State.STALE
+                        || correction == CorrectionStatus.State.READY;
+                alert(alerts.onCorrections(flowing, lost, SystemClock.elapsedRealtime()));
+            }
             if (ntripFixFreshness.isStale()) {
                 applyNtripFix(0);
             }
@@ -265,7 +260,7 @@ public class ForegroundService extends Service {
 
         NtripSettings settings = new NtripSettings(this);
         if (settings.isEnabled()) {
-            alerts.setGoal(settings.fixGoal(false));
+            alerts.setGoal(settings.fixGoal(false), false);
         }
         NtripConfig ntripConfig = settings.load();
         NtripConfig fallbackConfig = settings.loadFallback();
@@ -332,7 +327,7 @@ public class ForegroundService extends Service {
         correctionSource = config.sourceLabel();
         boolean fallback = ntripFailoverPolicy.source() == NtripFailoverPolicy.Source.FALLBACK;
         if (fallback != activeFallback) {
-            alerts.setGoal(new NtripSettings(this).fixGoal(fallback));
+            alerts.setGoal(new NtripSettings(this).fixGoal(fallback), fallback);
         }
         activeFallback = fallback;
         correctionConnection = NtripClient.State.CONNECTING;
@@ -603,6 +598,25 @@ public class ForegroundService extends Service {
             default:
                 return attempt -> new SimulatedTransport();
         }
+    }
+
+    private CorrectionStatus.State currentCorrectionState() {
+        if (ntripConfigurationError || correctionConnection == NtripClient.State.FAILED) {
+            return CorrectionStatus.State.FAILED;
+        }
+        boolean connected = correctionConnection == NtripClient.State.CONNECTED;
+        long now = SystemClock.elapsedRealtime();
+        boolean dataFresh = CorrectionStatus.dataFresh(
+                correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS);
+        if (correctionRetrying || (connected && CorrectionStatus.dataInterrupted(
+                correctionConnectedMs, correctionLastDataMs, now, CORRECTION_DISPLAY_TIMEOUT_MS))) {
+            return CorrectionStatus.State.INTERRUPTED;
+        }
+        return CorrectionStatus.classify(ntrip != null,
+                correctionConnection == NtripClient.State.CONNECTING, connected,
+                correctionConnection == NtripClient.State.FAILED, dataFresh,
+                ntripFixFreshness.isStale(), hasGgaFix, lastGgaQuality,
+                new NtripSettings(this).fixGoal(activeFallback));
     }
 
     private void alert(FixAlerts.Alert alert) {

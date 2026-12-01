@@ -28,7 +28,7 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="battery_exempt">Background running: allowed · tap to manage</string>
     <string name="battery_not_exempt">Allow background running · battery optimization may stop the app when the screen is off. Tap to allow.</string>
     <string name="battery_settings_unavailable">Battery settings could not be opened on this device.</string>
-    <string name="audio_alerts">Sound alerts (fix degraded / lost)</string>
+    <string name="audio_alerts">Sound alerts (below fix goal / fix lost / corrections lost)</string>
     <string name="section_receiver">Receiver</string>
     <string name="section_ntrip">NTRIP</string>
     <string name="section_alerts">Alerts</string>

@@ -12,6 +12,10 @@ The format follows SemVer-like release entries:
 
 ## Unreleased
 
+### Added
+
+- Distinct sound alerts for dropping below the primary fix goal, below the fallback fix goal, and for losing corrections completely.
+
 ### Changed
 
 - Show the active caster and mountpoint in the main corrections status.
