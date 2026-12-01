@@ -125,6 +125,46 @@ available. Otherwise, horizontal accuracy is estimated as HDOP × 3 m, bounded t
 omitted when unavailable and on Android versions before API 26. These fallback
 values are estimates, not survey-grade uncertainty measurements.
 
+### Standalone sourcetable diagnostics (Windows)
+
+To investigate a caster without changing the app, run this from Command Prompt
+in the repository directory (Windows PowerShell is sufficient):
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\diagnose-ntrip.ps1 -Caster rtk2go.com -ReportPath "%TEMP%\hereish-rtk2go-report.json"
+```
+
+The script prompts for the caster username and password. Use the same values
+as in the app; do not put credentials in the command line. It makes three
+sequential requests for `/`: the app's NTRIP 2 request, its NTRIP 1 fallback,
+and a minimal legacy NTRIP 1 request. No mountpoint is subscribed to. Each
+request is limited to 15 seconds and 4 MiB; use `-TimeoutSeconds 30` if needed.
+Use `-Port` and `-Tls` to match the caster, or `-Anonymous` only when authentication
+is intentionally omitted. Without TLS, Basic credentials travel unencrypted.
+
+The console and optional JSON report contain only fixed response classifications,
+numeric metadata and the caster hostname: HTTP status, content-type category,
+transfer encoding, received body size, mountpoint-record count, table terminator,
+and CRC-validated RTCM 3 detection. Raw body text, arbitrary headers and credentials
+are not included. Credentials are held in process memory for the requests, not
+saved. An existing report will not be overwritten; choose a fresh report filename
+on subsequent runs. Review reports before sharing.
+
+A `gnss/data` content type with a complete sourcetable body points to a different
+problem than a body containing RTCM, HTML, or no data. A timeout after receiving
+some table records also differs from failing to connect. Run the same command
+with `-Caster opencaster.nls.fi` and a different report filename as a comparison.
+Use the credentials and TLS/port settings appropriate to each caster.
+These probes run on the Windows host, so Android emulator networking can still
+produce different results. This diagnostic does not establish whether an account
+has been blocked.
+
+The tool's offline checks use local fake casters only:
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\diagnose-ntrip.ps1 -SelfTest
+```
+
 ### NTRIP failover
 
 Primary and fallback casters use their own connection settings, credentials and
@@ -143,7 +183,14 @@ The main corrections status shows the active primary or fallback caster and
 mountpoint, including automatically selected alternatives.
 Incoming bytes do not prove that the receiver accepted or used the corrections.
 Sourcetable browsing retries with NTRIP 1 when an NTRIP 2 response is not
-labeled as a sourcetable, and checks that the retry contains a complete table.
+labeled as a sourcetable. If the retry returns an `ICY 200` correction-stream
+response or times out, a final minimal, anonymous NTRIP 1 root request is tried.
+This accommodates the observed RTK2go/SNIP behavior: authenticated root requests
+were accepted as silent streams, while the minimal anonymous request returned
+a complete sourcetable. The anonymous request omits Host, Connection, and
+Authorization headers; it does not change correction-stream authentication.
+Every accepted response must contain a complete, validated table. Explicit
+authentication rejection is still reported, not bypassed by retrying anonymously.
 The main view flags corrections as
 interrupted after 10 seconds without data; the client still uses its existing
 90-second idle timeout before reconnecting.
