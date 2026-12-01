@@ -10,6 +10,24 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
+## 0.6.0
+
+### Added
+
+- Independently select, reorder, and remove primary and fallback mountpoints
+  from their sourcetables in Settings. Existing mountpoints are retained.
+
+### Changed
+
+- Try only user-selected mountpoints in their saved order, advancing after
+  connection failures or a sustained fix below the profile's goal before
+  switching profiles. Restart the service after saving settings.
+
+### Known limitations
+
+- A working lower-ranked mountpoint is not automatically replaced by a
+  higher-ranked mountpoint within the same profile.
+
 ## 0.5.7
 
 ### Added
