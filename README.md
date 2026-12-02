@@ -243,6 +243,33 @@ decimal latitude and longitude and confirm the antenna is at the reference
 point. Use coordinates for the antenna itself, not an uncorrected survey mark.
 No elevation comparison is made.
 
+For a Finnish reference point from the Maanmittauslaitos (MML)
+[Kiintopisterekisteri](https://www.maanmittauslaitos.fi/kartat-ja-paikkatieto/aineistot-ja-rajapinnat/tuotekuvaukset/kiintopisteet):
+
+1. Select an intact, accessible point with suitable published horizontal
+   coordinates and check its point description and accuracy information.
+2. Enter `EUREF_FIN_GRS80_lat` in **Latitude** and `EUREF_FIN_GRS80_lon`
+   in **Longitude**, in decimal degrees. Copy the available digits and use a
+   decimal point (`.`), not a decimal comma. For example, `61.442345395` and
+   `23.561839243` can be entered directly, in that order.
+3. Check that the receiver's reported position is in a frame compatible with
+   EUREF-FIN; consult the receiver and correction provider's documentation.
+   If it is not, transform the reference coordinates into the receiver's
+   output frame using an appropriate realization and epoch before entering
+   them. EUREF-FIN and a generic WGS 84 label alone do not guarantee
+   centimetre-level agreement.
+4. Centre the antenna over the actual survey mark and account for any
+   horizontal offset between the mark and the position reported by the
+   receiver. Confirm that it is stationary before starting.
+
+Do not enter `ETRS_TM35FIN_E` and `ETRS_TM35FIN_N` directly: these are
+projected eastings and northings in metres, not latitude and longitude. The
+`paikannus` coordinate fields should not be substituted for the survey
+coordinates without checking MML's point documentation. `EUREF_FIN_GRS80h`
+is an ellipsoidal height and is not used by this evaluation. Check the
+meaning of `EUREF_FIN_tarkkuusluokka` and the point's uncertainty in MML's
+documentation; the number of decimal places is not an accuracy guarantee.
+
 The temporary foreground evaluation connects mountpoints one at a time; it does
 not publish mock locations or run normal failover. Each attempt has up to two
 minutes to connect and reach the profile's fix goal, including a 30-second
