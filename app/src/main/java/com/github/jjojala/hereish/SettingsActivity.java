@@ -102,7 +102,8 @@ public class SettingsActivity extends Activity {
             evaluationBinder = (EvaluationService.LocalBinder) service;
             evaluationBinder.setListener(new EvaluationService.Listener() {
                 @Override public void onProgress(int index, int count, String mountpoint,
-                                                 MountpointEvaluation.Progress progress) {
+                                                 MountpointEvaluation.Progress progress,
+                                                 boolean mockRegistered, boolean mockActive) {
                     if (evaluationProgress != null) {
                         evaluationIndex = index - 1;
                         evaluationProgress.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
@@ -121,7 +122,10 @@ public class SettingsActivity extends Activity {
                         }
                         evaluationProgress.setMessage(getString(R.string.evaluation_progress,
                                 index, count, mountpoint, phase, progress.remainingSeconds,
-                                measurements));
+                                measurements, getString(!mockRegistered
+                                        ? R.string.evaluation_mock_unavailable
+                                        : mockActive ? R.string.evaluation_mock_active
+                                        : R.string.evaluation_mock_waiting)));
                     }
                 }
                 @Override public void onComplete(List<MountpointEvaluation.Result> results) {
@@ -244,6 +248,21 @@ public class SettingsActivity extends Activity {
         } else {
             loadDevices(settings.bluetoothAddress());
         }
+        if (savedInstanceState != null && savedInstanceState.getBoolean("evaluation_active")) {
+            if (EvaluationService.isRunning()) {
+                evaluationFallback = savedInstanceState.getBoolean("evaluation_fallback");
+                evaluationActive = true;
+                showEvaluationProgress();
+                evaluationBound = bindService(new Intent(this, EvaluationService.class),
+                        evaluationConnection, 0);
+                if (!evaluationBound) {
+                    stopEvaluation();
+                    Toast.makeText(this, R.string.evaluation_interrupted, Toast.LENGTH_LONG).show();
+                }
+            } else {
+                Toast.makeText(this, R.string.evaluation_interrupted, Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     @Override
@@ -253,12 +272,19 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
-    protected void onStop() {
+    protected void onDestroy() {
         if (evaluationActive) {
-            stopEvaluation();
-            Toast.makeText(this, R.string.evaluation_interrupted, Toast.LENGTH_LONG).show();
+            if (isChangingConfigurations()) {
+                if (evaluationBinder != null) evaluationBinder.setListener(null);
+                evaluationBinder = null;
+                if (evaluationBound) unbindService(evaluationConnection);
+                evaluationBound = false;
+                if (evaluationProgress != null) evaluationProgress.dismiss();
+            } else {
+                stopEvaluation();
+            }
         }
-        super.onStop();
+        super.onDestroy();
     }
 
     @Override
@@ -267,6 +293,8 @@ public class SettingsActivity extends Activity {
         state.putStringArrayList("fallback_mountpoints", selectedFallbackMountpoints);
         state.putString("primary_selection_caster", primarySelectionCaster);
         state.putString("fallback_selection_caster", fallbackSelectionCaster);
+        state.putBoolean("evaluation_active", evaluationActive);
+        state.putBoolean("evaluation_fallback", evaluationFallback);
         super.onSaveInstanceState(state);
     }
 
@@ -621,6 +649,27 @@ public class SettingsActivity extends Activity {
         }
         evaluationFallback = fallback;
         evaluationActive = true;
+        showEvaluationProgress();
+        Intent intent = new Intent(this, EvaluationService.class)
+                .putExtra(EvaluationService.EXTRA_FALLBACK, fallback)
+                .putExtra(EvaluationService.EXTRA_LATITUDE, latitude)
+                .putExtra(EvaluationService.EXTRA_LONGITUDE, longitude);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
+            else startService(intent);
+            evaluationBound = bindService(intent, evaluationConnection, 0);
+            if (!evaluationBound) {
+                stopEvaluation();
+                Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
+            }
+        } catch (IllegalStateException | SecurityException e) {
+            android.util.Log.e("SettingsActivity", "Could not start evaluation", e);
+            stopEvaluation();
+            Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showEvaluationProgress() {
         evaluationIndex = -1;
         evaluationProgress = new AlertDialog.Builder(this).setTitle(R.string.evaluation_title)
                 .setMessage(R.string.evaluation_acquiring)
@@ -639,23 +688,6 @@ public class SettingsActivity extends Activity {
                 Toast.makeText(this, R.string.evaluation_finish_unavailable, Toast.LENGTH_LONG).show();
             }
         });
-        Intent intent = new Intent(this, EvaluationService.class)
-                .putExtra(EvaluationService.EXTRA_FALLBACK, fallback)
-                .putExtra(EvaluationService.EXTRA_LATITUDE, latitude)
-                .putExtra(EvaluationService.EXTRA_LONGITUDE, longitude);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
-            else startService(intent);
-            evaluationBound = bindService(intent, evaluationConnection, 0);
-            if (!evaluationBound) {
-                stopEvaluation();
-                Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
-            }
-        } catch (IllegalStateException | SecurityException e) {
-            android.util.Log.e("SettingsActivity", "Could not start evaluation", e);
-            stopEvaluation();
-            Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
-        }
     }
 
     private void stopEvaluation() {

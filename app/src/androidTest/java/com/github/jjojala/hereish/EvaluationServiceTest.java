@@ -9,6 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import android.Manifest;
+import android.app.AppOpsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +17,10 @@ import android.content.ServiceConnection;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.SystemClock;
+import android.os.Process;
+import android.os.ParcelFileDescriptor;
+import android.location.Location;
+import android.location.LocationManager;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -35,6 +40,7 @@ import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
 
 import java.io.OutputStream;
+import java.io.FileInputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +59,7 @@ public class EvaluationServiceTest {
             ? GrantPermissionRule.grant(Manifest.permission.BLUETOOTH_CONNECT)
             : new ExternalResource() { };
 
-    @Test public void leavingSettingsStopsTemporaryService() {
+    @Test public void backgroundingSettingsKeepsEvaluationRunningUntilDestroyed() {
         Context context = ApplicationProvider.getApplicationContext();
         new GnssSettings(context).save(GnssSettings.TCP, "127.0.0.1", 10110, "", true);
         new NtripSettings(context).save(true, false,
@@ -68,12 +74,17 @@ public class EvaluationServiceTest {
             assertTrue(EvaluationService.isRunning());
             assertFalse(ForegroundService.isRunning());
             scenario.moveToState(Lifecycle.State.CREATED);
+            assertTrue(EvaluationService.isRunning());
+            scenario.recreate();
+            assertTrue(EvaluationService.isRunning());
+            scenario.moveToState(Lifecycle.State.RESUMED);
+            assertFalse(ForegroundService.isRunning());
+            scenario.onActivity(screen -> screen.finish());
             deadline = SystemClock.elapsedRealtime() + 10_000;
             while (EvaluationService.isRunning() && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(50);
             }
             assertFalse(EvaluationService.isRunning());
-            assertFalse(ForegroundService.isRunning());
         } finally {
             context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
             context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
@@ -98,7 +109,8 @@ public class EvaluationServiceTest {
                 binder.set(local);
                 local.setListener(new EvaluationService.Listener() {
                     @Override public void onProgress(int index, int count, String mountpoint,
-                                                     MountpointEvaluation.Progress progress) {
+                                                     MountpointEvaluation.Progress progress,
+                                                     boolean mockRegistered, boolean mockActive) {
                         if (index == 1) ready.countDown();
                     }
                     @Override public void onComplete(List<MountpointEvaluation.Result> value) {
@@ -146,6 +158,93 @@ public class EvaluationServiceTest {
         } finally {
             context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
             context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    private static void shell(String command) throws Exception {
+        try (ParcelFileDescriptor descriptor = InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation().executeShellCommand(command);
+             FileInputStream output = new FileInputStream(descriptor.getFileDescriptor())) {
+            byte[] buffer = new byte[1024];
+            while (output.read(buffer) != -1) { }
+        }
+    }
+
+    @Test public void publishesFreshMockFixAndDisablesItWhenStale() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        AppOpsManager appOps = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
+        int originalMode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_MOCK_LOCATION,
+                Process.myUid(), context.getPackageName());
+        String original = originalMode == AppOpsManager.MODE_ALLOWED ? "allow"
+                : originalMode == AppOpsManager.MODE_IGNORED ? "ignore"
+                : originalMode == AppOpsManager.MODE_ERRORED ? "deny" : "default";
+        shell("appops set " + context.getPackageName() + " android:mock_location allow");
+        try (ServerSocket receiverServer = new ServerSocket(0)) {
+            CountDownLatch release = new CountDownLatch(1);
+            Thread receiverThread = new Thread(() -> {
+                try (Socket socket = receiverServer.accept()) {
+                    String body = "GPGGA,120000.00,6000.0000,N,02400.0000,E,5,12,0.8,100.0,M,20.0,M,,";
+                    String sentence = String.format(Locale.ROOT, "$%s*%02X\r\n",
+                            body, NmeaParser.checksum(body));
+                    socket.getOutputStream().write(sentence.getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().flush();
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    android.util.Log.e("EvaluationServiceTest", "Receiver failed", e);
+                }
+            });
+            receiverThread.setDaemon(true);
+            receiverThread.start();
+            new GnssSettings(context).save(GnssSettings.TCP, "127.0.0.1",
+                    receiverServer.getLocalPort(), "", true);
+            new NtripSettings(context).save(true, false,
+                    new NtripConfig("127.0.0.1", 2101, "test", "", "", false));
+            CountDownLatch fresh = new CountDownLatch(1);
+            CountDownLatch stale = new CountDownLatch(1);
+            AtomicReference<String> error = new AtomicReference<>();
+            ServiceConnection connection = new ServiceConnection() {
+                private boolean seen;
+                @Override public void onServiceConnected(ComponentName name, IBinder service) {
+                    ((EvaluationService.LocalBinder) service).setListener(new EvaluationService.Listener() {
+                        @Override public void onProgress(int index, int count, String mountpoint,
+                                MountpointEvaluation.Progress progress, boolean registered, boolean active) {
+                            if (registered && active) { seen = true; fresh.countDown(); }
+                            if (seen && registered && !active) stale.countDown();
+                        }
+                        @Override public void onComplete(List<MountpointEvaluation.Result> results) { }
+                        @Override public void onError(String message) { error.set(message); }
+                    });
+                }
+                @Override public void onServiceDisconnected(ComponentName name) { }
+            };
+            Intent intent = new Intent(context, EvaluationService.class)
+                    .putExtra(EvaluationService.EXTRA_LATITUDE, 60.0)
+                    .putExtra(EvaluationService.EXTRA_LONGITUDE, 24.0);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
+                else context.startService(intent);
+                assertTrue(context.bindService(intent, connection, 0));
+                try {
+                    assertTrue("No fresh mock fix", fresh.await(10, TimeUnit.SECONDS));
+                    LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+                    Location location = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                    assertTrue(location != null && location.isFromMockProvider());
+                    assertEquals(60, location.getLatitude(), 0.000001);
+                    assertEquals(24, location.getLongitude(), 0.000001);
+                    assertTrue("Mock provider remained active after fix became stale",
+                            stale.await(10, TimeUnit.SECONDS));
+                    assertNull(error.get());
+                } finally {
+                    context.unbindService(connection);
+                    context.stopService(intent);
+                    release.countDown();
+                }
+            } finally {
+                context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
+                context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+            }
+        } finally {
+            shell("appops set " + context.getPackageName() + " android:mock_location " + original);
         }
     }
 
@@ -203,7 +302,8 @@ public class EvaluationServiceTest {
                     ((EvaluationService.LocalBinder) service).setListener(
                             new EvaluationService.Listener() {
                                 @Override public void onProgress(int index, int count,
-                                        String mountpoint, MountpointEvaluation.Progress progress) { }
+                                        String mountpoint, MountpointEvaluation.Progress progress,
+                                        boolean mockRegistered, boolean mockActive) { }
                                 @Override public void onComplete(List<MountpointEvaluation.Result> value) {
                                     results.set(value);
                                     completed.countDown();

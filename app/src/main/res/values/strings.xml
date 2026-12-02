@@ -84,8 +84,13 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="ntrip_loading_mountpoints">Loading mountpoints…</string>
     <string name="evaluation_button">Evaluate</string>
     <string name="evaluation_title">Evaluate mountpoints</string>
-    <string name="evaluation_notification">Evaluating corrections; mock locations are off</string>
-    <string name="evaluation_instructions">Enter the antenna position in WGS 84-compatible decimal degrees. Keep the antenna stationary over the reference point. Each mountpoint may take up to five minutes. Leaving Settings cancels the evaluation.</string>
+    <string name="evaluation_notification">Starting evaluation and mock locations</string>
+    <string name="evaluation_notification_complete">Evaluation complete; return to Settings for results</string>
+    <string name="evaluation_mock_active">Publishing mock locations</string>
+    <string name="evaluation_mock_waiting">Mock locations waiting for a fresh fix</string>
+    <string name="evaluation_mock_unavailable">Mock locations unavailable: check the mock location app selection in Developer options, then restart evaluation</string>
+    <string name="evaluation_already_running">Cancel or finish the evaluation before starting the normal service.</string>
+    <string name="evaluation_instructions">Enter the antenna position in WGS 84-compatible decimal degrees. Keep the antenna stationary over the reference point. Each mountpoint may take up to five minutes. Evaluation continues when switching apps; Cancel stops it.</string>
     <string name="evaluation_latitude">Latitude (decimal degrees)</string>
     <string name="evaluation_longitude">Longitude (decimal degrees)</string>
     <string name="evaluation_confirm_stationary">The antenna is stationary at this reference position</string>
@@ -95,7 +100,7 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_need_receiver">Configure a real TCP or Bluetooth receiver and at least one saved mountpoint before evaluation.</string>
     <string name="evaluation_permission">Grant location and receiver permissions, then start evaluation again.</string>
     <string name="evaluation_start_failed">Could not start evaluation. Check the saved receiver and caster settings and ensure the normal service is stopped.</string>
-    <string name="evaluation_progress">%1$d of %2$d: %3$s\n%4$s\nTime remaining: %5$d s%6$s\nLeaving Settings cancels evaluation.</string>
+    <string name="evaluation_progress">%1$d of %2$d: %3$s\n%4$s\nTime remaining: %5$d s%6$s\n%7$s\nSwitch apps to view locations; Cancel stops evaluation.</string>
     <string name="evaluation_acquiring">Connecting / waiting for fix goal</string>
     <string name="evaluation_measuring">Measuring horizontal error</string>
     <string name="evaluation_live_waiting">\nWaiting for measurement samples</string>
