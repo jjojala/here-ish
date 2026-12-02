@@ -97,6 +97,7 @@ public final class EvaluationService extends Service {
     private Notification.Builder notification;
     private NotificationManager notificationManager;
     private int mockState = -1;
+    private EvaluationAudio evaluationAudio;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -110,6 +111,7 @@ public final class EvaluationService extends Service {
     };
 
     private boolean advance(long now) {
+        evaluationAudio.advance(evaluation.complete());
         if (evaluation.complete()) {
             handler.removeCallbacks(tick);
             closeConnections();
@@ -174,6 +176,8 @@ public final class EvaluationService extends Service {
             fail(getString(R.string.evaluation_invalid_reference));
             return START_NOT_STICKY;
         }
+        evaluationAudio = new EvaluationAudio(new AlertSettings(this).isAudioEnabled(),
+                AlertPlayer::playEvaluation);
         mockPublisher = new MockLocationPublisher(this);
         if (mockPublisher.start()) mockPublisher.setAvailable(false);
         updateNotification();

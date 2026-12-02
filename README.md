@@ -292,6 +292,10 @@ error, and reliable time as a percentage of the elapsed measurement time.
 These live figures can change until the measurement finishes. An acquisition
 timeout means the connection and fix requirements were not met in time; it
 does not necessarily mean that the connection itself failed.
+When audio alerts are enabled in Settings, a short tone signals the transition
+to the next mountpoint and a different, longer tone signals completion. Both
+use Android's notification audio stream and are subject to its volume and
+device sound policy. The saved audio setting is read when evaluation starts.
 
 Use **Skip mountpoint** during acquisition or measurement to mark the current
 mountpoint unsuccessful and immediately move on. **Finish measurement** accepts
