@@ -6,6 +6,7 @@ package com.github.jjojala.hereish;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Binder;
@@ -16,6 +17,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import com.github.jjojala.hereish.nmea.GnssFix;
+import com.github.jjojala.hereish.nmea.Freshness;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
 import com.github.jjojala.hereish.nmea.TcpTransport;
@@ -34,9 +36,11 @@ public final class EvaluationService extends Service {
     static final String EXTRA_LONGITUDE = "longitude";
     private static final String CHANNEL = "mountpoint_evaluation";
     private static final int NOTIFICATION_ID = 2;
+    private static final long FIX_STALE_MS = 5_000;
 
     interface Listener {
-        void onProgress(int index, int count, String mountpoint, MountpointEvaluation.Progress progress);
+        void onProgress(int index, int count, String mountpoint, MountpointEvaluation.Progress progress,
+                        boolean mockRegistered, boolean mockActive);
         void onComplete(List<MountpointEvaluation.Result> results);
         void onError(String message);
     }
@@ -45,7 +49,10 @@ public final class EvaluationService extends Service {
         void setListener(Listener value) {
             listener = value;
             if (listener != null && startupError != null) listener.onError(startupError);
-            else if (listener != null && evaluation != null && !evaluation.complete()) progress();
+            else if (listener != null && evaluation != null) {
+                if (evaluation.complete()) listener.onComplete(evaluation.results());
+                else progress();
+            }
         }
 
         void skip(int index) {
@@ -85,10 +92,16 @@ public final class EvaluationService extends Service {
     private String lastEpoch;
     private String startupError;
     private long bytes;
+    private MockLocationPublisher mockPublisher;
+    private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
+    private Notification.Builder notification;
+    private NotificationManager notificationManager;
+    private int mockState = -1;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (evaluation == null) return;
+            if (mockPublisher != null && fixFreshness.isStale()) mockPublisher.setAvailable(false);
             if (evaluation.tick(SystemClock.elapsedRealtime())
                     && !advance(SystemClock.elapsedRealtime())) return;
             progress();
@@ -99,8 +112,12 @@ public final class EvaluationService extends Service {
     private boolean advance(long now) {
         if (evaluation.complete()) {
             handler.removeCallbacks(tick);
-            if (listener != null) listener.onComplete(evaluation.results());
-            stopSelf();
+            closeConnections();
+            updateNotification();
+            if (listener != null) {
+                listener.onComplete(evaluation.results());
+                stopSelf();
+            }
             return false;
         }
         evaluation.beginNext(now);
@@ -111,16 +128,22 @@ public final class EvaluationService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         running = true;
-        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,
+            notificationManager.createNotificationChannel(new NotificationChannel(CHANNEL,
                     getString(R.string.evaluation_title), NotificationManager.IMPORTANCE_LOW));
         }
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        notification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        startForeground(NOTIFICATION_ID, builder.setSmallIcon(R.drawable.ic_fix_lost)
+        Intent openSettings = new Intent(this, SettingsActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent open = PendingIntent.getActivity(this, 0, openSettings,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        startForeground(NOTIFICATION_ID, notification.setSmallIcon(R.drawable.ic_fix_lost)
                 .setContentTitle(getString(R.string.evaluation_title))
                 .setContentText(getString(R.string.evaluation_notification))
+                .setContentIntent(open)
                 .setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).build());
         keepAlive = new KeepAlive(this);
         keepAlive.acquire();
@@ -151,6 +174,9 @@ public final class EvaluationService extends Service {
             fail(getString(R.string.evaluation_invalid_reference));
             return START_NOT_STICKY;
         }
+        mockPublisher = new MockLocationPublisher(this);
+        if (mockPublisher.start()) mockPublisher.setAvailable(false);
+        updateNotification();
         sendPosition = fallback ? settings.fallbackSendsPosition() : settings.sendsPosition();
         StreamNmeaSource.TransportFactory factory = GnssSettings.TCP.equals(gnss.source())
                 ? attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt)
@@ -158,29 +184,48 @@ public final class EvaluationService extends Service {
                         gnss.bluetoothAddress(), gnss.bluetoothSecure(), attempt);
         receiver = new StreamNmeaSource(factory, status -> {
             if (!"Connected".equals(status)) handler.post(() -> {
-                if (evaluation != null) evaluation.receiverDisconnected();
+                if (evaluation != null && !evaluation.complete()) {
+                    evaluation.receiverDisconnected();
+                    fixFreshness.reset();
+                    mockPublisher.setAvailable(false);
+                    progress();
+                }
             });
         });
         receiver.start(sentence -> {
             NtripClient active = client;
             if (active != null && sendPosition && sentence.contains("GGA,")) active.setPosition(sentence);
             GnssFix fix = parser.feed(sentence);
+            long now = SystemClock.elapsedRealtime();
+            int currentGeneration = generation;
+            if (fix != null) {
+                handler.post(() -> {
+                    long age = SystemClock.elapsedRealtime() - now;
+                    if (currentGeneration == generation && evaluation != null
+                            && !evaluation.complete() && age >= 0 && age <= FIX_STALE_MS) {
+                        fixFreshness.touchAt(now);
+                        mockPublisher.publish(fix);
+                        updateNotification();
+                    }
+                });
+            }
             if (sentence.length() < 7 || !sentence.substring(3, 6).equals("GGA")
                     || !NmeaParser.isValid(sentence)) return;
             String[] fields = sentence.substring(1, sentence.lastIndexOf('*')).split(",", -1);
             if (fields.length < 7) return;
-            long now = SystemClock.elapsedRealtime();
-            int currentGeneration = generation;
             if ("0".equals(fields[6]) || fix == null) {
                 handler.post(() -> {
-                    if (currentGeneration == generation && evaluation != null) {
+                    if (currentGeneration == generation && evaluation != null && !evaluation.complete()) {
                         evaluation.receiverDisconnected();
+                        fixFreshness.reset();
+                        mockPublisher.setAvailable(false);
+                        progress();
                     }
                 });
             } else {
                 String epoch = fields[1];
                 handler.post(() -> {
-                    if (currentGeneration == generation && evaluation != null
+                    if (currentGeneration == generation && evaluation != null && !evaluation.complete()
                             && !epoch.isEmpty() && !epoch.equals(lastEpoch)) {
                         lastEpoch = epoch;
                         evaluation.fix(fix.latitude, fix.longitude, fix.quality, now);
@@ -217,10 +262,25 @@ public final class EvaluationService extends Service {
     }
 
     private void progress() {
-        if (listener != null && evaluation != null) {
+        updateNotification();
+        if (listener != null && evaluation != null && !evaluation.complete()) {
             listener.onProgress(evaluation.currentIndex() + 1, evaluation.count(),
-                    evaluation.currentMountpoint(), evaluation.progress(SystemClock.elapsedRealtime()));
+                    evaluation.currentMountpoint(), evaluation.progress(SystemClock.elapsedRealtime()),
+                    mockPublisher != null && mockPublisher.isRegistered(),
+                    mockPublisher != null && mockPublisher.isActive());
         }
+    }
+
+    private void updateNotification() {
+        int state = evaluation != null && evaluation.complete() ? 3
+                : mockPublisher == null || !mockPublisher.isRegistered() ? 0
+                : mockPublisher.isActive() ? 2 : 1;
+        if (state == mockState) return;
+        mockState = state;
+        int text = state == 3 ? R.string.evaluation_notification_complete
+                : state == 2 ? R.string.evaluation_mock_active
+                : state == 1 ? R.string.evaluation_mock_waiting : R.string.evaluation_mock_unavailable;
+        notificationManager.notify(NOTIFICATION_ID, notification.setContentText(getString(text)).build());
     }
 
     private void fail(String message) {
@@ -231,12 +291,18 @@ public final class EvaluationService extends Service {
 
     @Override public IBinder onBind(Intent intent) { return binder; }
 
-    @Override public void onDestroy() {
+    private void closeConnections() {
         generation++;
+        if (client != null) { client.stop(); client = null; }
+        if (receiver != null) { receiver.stop(); receiver = null; }
+        if (mockPublisher != null) mockPublisher.stop();
+        if (keepAlive != null) { keepAlive.release(); keepAlive = null; }
+    }
+
+    @Override public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (client != null) client.stop();
-        if (receiver != null) receiver.stop();
-        if (keepAlive != null) keepAlive.release();
+        evaluation = null;
+        closeConnections();
         listener = null;
         running = false;
         super.onDestroy();

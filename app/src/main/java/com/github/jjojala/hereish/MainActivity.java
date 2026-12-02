@@ -144,6 +144,11 @@ public class MainActivity extends Activity {
     }
 
     public void startService(View view) {
+        if (EvaluationService.isRunning()) {
+            android.widget.Toast.makeText(this, R.string.evaluation_already_running,
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         ArrayList<String> missing = new ArrayList<>();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -188,6 +193,11 @@ public class MainActivity extends Activity {
     }
 
     private void launchService() {
+        if (EvaluationService.isRunning()) {
+            android.widget.Toast.makeText(this, R.string.evaluation_already_running,
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         Intent intent = new Intent(this, ForegroundService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent);

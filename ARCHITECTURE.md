@@ -183,14 +183,18 @@ UI on the main thread.
 
 Mountpoint evaluation runs only while the normal service is stopped. The
 settings screen starts a separate temporary foreground service using saved
-receiver and profile settings; it forwards corrections but never publishes mock
-locations. A plain Java evaluation model checks fresh, distinct GGA fixes and
+receiver and profile settings; it forwards corrections and publishes fresh
+receiver fixes through the shared mock GPS publisher, even during acquisition.
+Publication does not imply the fix meets the measurement goal. A plain Java
+evaluation model checks fresh, distinct GGA fixes and
 fresh correction data against the reference point. Settings can skip the current
 mountpoint or finish its measurement early after the model's sample and
 elapsed-time reliability requirements are met. The service advances through
-the same completion path for timed and user-initiated transitions. Leaving
-Settings cancels the service and discards partial results; approving the
-completed suggestion changes the on-screen list until the user saves it.
+the same completion path for timed and user-initiated transitions. Switching
+apps keeps evaluation running; cancelling or destroying Settings ends it and
+discards partial results, except during configuration changes. Completion
+stops receiver, caster and mock publication; approving the completed suggestion
+changes the on-screen list until the user saves it.
 
 ## Architectural constraints
 

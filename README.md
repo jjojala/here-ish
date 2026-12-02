@@ -270,8 +270,17 @@ is an ellipsoidal height and is not used by this evaluation. Check the
 meaning of `EUREF_FIN_tarkkuusluokka` and the point's uncertainty in MML's
 documentation; the number of decimal places is not an accuracy guarantee.
 
-The temporary foreground evaluation connects mountpoints one at a time; it does
-not publish mock locations or run normal failover. Each attempt has up to two
+The temporary foreground evaluation connects mountpoints one at a time and
+does not run normal failover. It publishes receiver fixes as Android mock GPS
+locations, including during acquisition; they may be uncorrected or below the
+profile's fix goal. Select here-ish as the mock location app in Android
+Developer options. The evaluation view reports if mock publishing is
+unavailable, or waiting for a fresh fix. Stale or lost fixes disable the mock
+provider until a fresh fix arrives. If mock publishing is unavailable, select
+the app in Developer options and restart the evaluation. Other apps can use
+these locations, but they must not be assumed to meet the evaluation's
+reliability criteria.
+Each attempt has up to two
 minutes to connect and reach the profile's fix goal, including a 30-second
 settling period. After fresh corrections and a fresh goal-meeting fix, it
 measures for three minutes. It samples at most one distinct GGA epoch per second.
@@ -294,9 +303,14 @@ the most comparable results, let each measurement run for the full three minutes
 
 The suggested order puts successful mountpoints first by their 95th-percentile
 horizontal error; unsuccessful ones retain their previous relative order.
-Review the session-only results and approve the suggestion if desired, then
-Save to persist it. Cancel or leave Settings to stop the evaluation and discard
-partial results. The service stops after completion. These short sequential
+Switch to a mapping app while evaluation runs and return to Settings (or tap
+the evaluation notification while it is running) to see progress; return to
+Settings to see the results. Cancel stops evaluation and discards partial
+results. A configuration change preserves the active session; if Android
+destroys the Settings screen or process, the session may be interrupted. Review
+the session-only results and
+approve the suggestion if desired, then Save to persist it. Mock publication
+stops when evaluation completes or is cancelled. These short sequential
 measurements depend on environmental and receiver conditions and are not a
 guarantee of accuracy; they do not prove the receiver used the corrections.
 

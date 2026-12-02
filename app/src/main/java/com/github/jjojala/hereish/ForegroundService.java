@@ -188,6 +188,7 @@ public class ForegroundService extends Service {
     private AlertPlayer alertPlayer;
     private boolean audioEnabled;
     private volatile boolean acceptingFixes;
+    private boolean blockedByEvaluation;
     private final Freshness fixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private final Freshness ntripFixFreshness = new Freshness(SystemClock::elapsedRealtime, FIX_STALE_MS);
     private boolean staleShown;
@@ -243,6 +244,11 @@ public class ForegroundService extends Service {
                 .setContentIntent(openApp)
                 .setOngoing(true);
         startForeground(NOTIFICATION_ID, builder.build());
+        if (EvaluationService.isRunning()) {
+            blockedByEvaluation = true;
+            stopSelf();
+            return;
+        }
 
         alertPlayer = new AlertPlayer();
         audioEnabled = new AlertSettings(this).isAudioEnabled();
@@ -664,6 +670,7 @@ public class ForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (blockedByEvaluation) return START_NOT_STICKY;
         // Sticky: if the system kills the process, it restarts the service (null intent).
         return START_STICKY;
     }
@@ -677,13 +684,13 @@ public class ForegroundService extends Service {
     public void onDestroy() {
         acceptingFixes = false;
         ntripGeneration++;
-        source.stop();
+        if (source != null) source.stop();
         if (ntrip != null) {
             ntrip.stop();
         }
-        mockPublisher.stop();
-        keepAlive.release();
-        alertPlayer.release();
+        if (mockPublisher != null) mockPublisher.stop();
+        if (keepAlive != null) keepAlive.release();
+        if (alertPlayer != null) alertPlayer.release();
         mainHandler.removeCallbacksAndMessages(null);
         fixListener = null;
         running = false;
