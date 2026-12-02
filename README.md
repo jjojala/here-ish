@@ -34,20 +34,18 @@ warranty notice and source repository address.
 
 ## Key Features
 
-* Classic Bluetooth SPP/RFCOM support. The device needs to paired before conenction. Bluetooth Low Enervy (BLE) is not supported.
-* Minimum Android version is 7.0 (API 24), verified also with Android 15 (API 35), likely works also with never Androids but may require additional tweaks
-* NTRIP v1/v2 support, with or without TLS
-* Support for primary and failover NTRIP casters (tested with RTK2GO)
-* Show mountpoint's distance from current location (if known) and lists mountoints ordered by distance
-* Tries user-ranked mountpoints in order before selecting a fallback caster (e.g. provided by a national land survey agency)
-* Supports sending periodic location updates to base-station (usefull e.g. with VRS's)
-* Support for receiving NMEA sentences via TCP connection
-* Supprt simulated NMEA sentenses (for testing and demonstrating)
-* Support Android mock location, i.e. the accurate positions are provided to other apps through Android's location service (as usual)
-* Audio indication of lost or degraded GNSS fix
-* Summary view & notifications
-* Light and dark appearance follows Android's system theme, with no separate app setting.
-* Action-bar header shows the version above the screen title and a vertically centered app icon.
+- Connect an external GNSS receiver over classic Bluetooth or TCP, or use a
+  simulated receiver for demonstrations and testing.
+- Supply corrections from NTRIP v1/v2 casters, with optional TLS and position
+  updates for services such as VRS.
+- Select and rank mountpoints for primary and fallback casters, with automatic
+  switching when connections or fix quality fail.
+- Evaluate selected mountpoints against a known reference position, compare
+  reliability and horizontal error, and apply a suggested order.
+- Publish receiver positions as Android mock locations for use in mapping and
+  other location-aware apps, including during evaluation.
+- Monitor receiver and correction status through the app and notifications,
+  with optional audio alerts for degraded fixes and evaluation progress.
 
 ## Hardware & Android Support
 
