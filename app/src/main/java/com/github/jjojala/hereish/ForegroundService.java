@@ -24,8 +24,6 @@ import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.StatusText;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
-import com.github.jjojala.hereish.nmea.TcpTransport;
-import com.github.jjojala.hereish.nmea.SimulatedTransport;
 import com.github.jjojala.hereish.ntrip.NtripClient;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.NtripFailoverPolicy;
@@ -288,7 +286,7 @@ public class ForegroundService extends Service {
         GnssSettings gnssSettings = new GnssSettings(this);
         String transport = receiverName(gnssSettings.source());
         receiverStatus = StatusText.receiverStatus(transport, "Connecting");
-        source = new StreamNmeaSource(receiverFactory(gnssSettings), status -> {
+        source = new StreamNmeaSource(ReceiverTransportFactory.fromSettings(gnssSettings), status -> {
             if (!"Connected".equals(status)) lastNmeaReceivedMs = -1;
             mainHandler.post(() -> {
                 if (running) {
@@ -586,18 +584,6 @@ public class ForegroundService extends Service {
             case GnssSettings.TCP: return "TCP receiver";
             case GnssSettings.BLUETOOTH: return "Bluetooth receiver";
             default: return "Simulator";
-        }
-    }
-
-    private StreamNmeaSource.TransportFactory receiverFactory(GnssSettings gnss) {
-        switch (gnss.source()) {
-            case GnssSettings.TCP:
-                return attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt);
-            case GnssSettings.BLUETOOTH:
-                return attempt -> BluetoothSppTransport.open(
-                        gnss.bluetoothAddress(), gnss.bluetoothSecure(), attempt);
-            default:
-                return attempt -> new SimulatedTransport();
         }
     }
 

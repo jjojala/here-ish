@@ -21,6 +21,7 @@ import android.os.Process;
 import android.os.ParcelFileDescriptor;
 import android.location.Location;
 import android.location.LocationManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -155,6 +156,89 @@ public class EvaluationServiceTest {
                 context.unbindService(connection);
                 context.stopService(intent);
             }
+        } finally {
+            context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
+            context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    @Test public void simulatedReceiverProducesMeasurementSamplesWithRealCasterStream() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        try (ServerSocket caster = new ServerSocket(0)) {
+            CountDownLatch stop = new CountDownLatch(1);
+            AtomicReference<Exception> casterError = new AtomicReference<>();
+            Thread casterThread = new Thread(() -> {
+                try (Socket socket = caster.accept()) {
+                    OutputStream out = socket.getOutputStream();
+                    out.write("ICY 200 OK\r\n".getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    while (!stop.await(500, TimeUnit.MILLISECONDS)) {
+                        out.write(new byte[]{(byte) 0xd3, 0, 0});
+                        out.flush();
+                    }
+                } catch (Exception e) {
+                    if (stop.getCount() != 0) casterError.set(e);
+                }
+            });
+            casterThread.setDaemon(true);
+            casterThread.start();
+            new GnssSettings(context).save(GnssSettings.SIMULATED, "", 10110, "", true);
+            new NtripSettings(context).save(true, false,
+                    new NtripConfig("127.0.0.1", caster.getLocalPort(), "test", "", "", false));
+            CountDownLatch samples = new CountDownLatch(1);
+            AtomicReference<String> error = new AtomicReference<>();
+            ServiceConnection connection = new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName name, IBinder service) {
+                    ((EvaluationService.LocalBinder) service).setListener(new EvaluationService.Listener() {
+                        @Override public void onProgress(int index, int count, String mountpoint,
+                                MountpointEvaluation.Progress progress, boolean registered, boolean active) {
+                            if (progress.measuring && progress.samples > 0) samples.countDown();
+                        }
+                        @Override public void onComplete(List<MountpointEvaluation.Result> results) { }
+                        @Override public void onError(String message) { error.set(message); }
+                    });
+                }
+                @Override public void onServiceDisconnected(ComponentName name) { }
+            };
+            Intent intent = new Intent(context, EvaluationService.class)
+                    .putExtra(EvaluationService.EXTRA_LATITUDE, 60.1699)
+                    .putExtra(EvaluationService.EXTRA_LONGITUDE, 24.9384);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
+                else context.startService(intent);
+                assertTrue(context.bindService(intent, connection, 0));
+                try {
+                    assertTrue("No simulated measurement samples", samples.await(90, TimeUnit.SECONDS));
+                    assertNull(error.get());
+                    assertNull(casterError.get());
+                } finally {
+                    context.unbindService(connection);
+                    context.stopService(intent);
+                    stop.countDown();
+                }
+            } finally {
+                context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
+                context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+            }
+        }
+    }
+
+    @Test public void settingsAllowsSimulatedEvaluationAndShowsWarning() {
+        Context context = ApplicationProvider.getApplicationContext();
+        new GnssSettings(context).save(GnssSettings.SIMULATED, "", 10110, "", true);
+        new NtripSettings(context).save(true, false,
+                new NtripConfig("127.0.0.1", 2101, "test", "", "", false));
+        try (ActivityScenario<SettingsActivity> scenario =
+                     ActivityScenario.launch(SettingsActivity.class)) {
+            scenario.onActivity(screen -> screen.evaluatePrimary(null));
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
+                    .getUiAutomation().getRootInActiveWindow();
+            assertTrue(root != null);
+            assertFalse(root.findAccessibilityNodeInfosByText(
+                    context.getString(R.string.evaluation_confirm_simulated)).isEmpty());
+            assertFalse(root.findAccessibilityNodeInfosByText(
+                    context.getString(R.string.evaluation_simulated_instructions)).isEmpty());
         } finally {
             context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
             context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
