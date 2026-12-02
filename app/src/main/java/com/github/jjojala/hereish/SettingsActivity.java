@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothDevice;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
@@ -600,8 +601,9 @@ public class SettingsActivity extends Activity {
         showEvaluationInput(fallback, config);
     }
 
-    private void showEvaluationInput(boolean fallback, EvaluationConfig config) {
+    AlertDialog showEvaluationInput(boolean fallback, EvaluationConfig config) {
         boolean usingSimulation = GnssSettings.SIMULATED.equals(config.source);
+        SharedPreferences reference = getSharedPreferences("evaluation_reference", MODE_PRIVATE);
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (24 * getResources().getDisplayMetrics().density);
@@ -610,17 +612,22 @@ public class SettingsActivity extends Activity {
         instructions.setText(usingSimulation ? R.string.evaluation_simulated_instructions
                 : R.string.evaluation_instructions);
         form.addView(instructions);
+        TextView reminder = new TextView(this);
+        reminder.setText(R.string.evaluation_reference_reminder);
+        form.addView(reminder);
         EditText latitude = new EditText(this);
         latitude.setHint(R.string.evaluation_latitude);
         latitude.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        latitude.setText(reference.getString("latitude", ""));
         form.addView(latitude);
         EditText longitude = new EditText(this);
         longitude.setHint(R.string.evaluation_longitude);
         longitude.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        longitude.setText(reference.getString("longitude", ""));
         form.addView(longitude);
         CheckBox stationary = new CheckBox(this);
         stationary.setText(usingSimulation ? R.string.evaluation_confirm_simulated
@@ -647,10 +654,13 @@ public class SettingsActivity extends Activity {
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
+                    reference.edit().putString("latitude", latitude.getText().toString().trim())
+                            .putString("longitude", longitude.getText().toString().trim()).apply();
                     dialog.dismiss();
                     startEvaluation(fallback, config, lat, lon);
                 }));
         dialog.show();
+        return dialog;
     }
 
     void startEvaluation(boolean fallback, double latitude, double longitude) {

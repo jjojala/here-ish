@@ -93,6 +93,7 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_instructions">Enter the antenna position in WGS 84-compatible decimal degrees. Keep the antenna stationary over the reference point. Each mountpoint may take up to five minutes. Evaluation continues when switching apps; Cancel stops it.</string>
     <string name="evaluation_latitude">Latitude (decimal degrees)</string>
     <string name="evaluation_longitude">Longitude (decimal degrees)</string>
+    <string name="evaluation_reference_reminder">The last entered reference coordinates are remembered. Check them before each evaluation.</string>
     <string name="evaluation_confirm_stationary">The antenna is stationary at this reference position</string>
     <string name="evaluation_start">Start evaluation</string>
     <string name="evaluation_invalid_reference">Enter valid latitude and longitude and confirm the antenna is stationary.</string>

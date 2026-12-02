@@ -22,6 +22,7 @@ import android.os.ParcelFileDescriptor;
 import android.location.Location;
 import android.location.LocationManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.ViewGroup;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.widget.CheckBox;
@@ -77,6 +78,80 @@ public class EvaluationServiceTest {
                 ntrip.loadMountpoints(false), ntrip.fixGoal(false), ntrip.sendsPosition(),
                 new AlertSettings(context).isAudioEnabled());
         return config.intent(context, latitude, longitude);
+    }
+
+    @Test public void referenceCoordinatesAreRememberedOnlyAfterValidConfirmation() {
+        Context context = ApplicationProvider.getApplicationContext();
+        context.getSharedPreferences("evaluation_reference", Context.MODE_PRIVATE).edit().clear().commit();
+        EvaluationConfig config = new EvaluationConfig(GnssSettings.SIMULATED, "", 10110,
+                "", true, new NtripConfig("127.0.0.1", 2101, "test", "", "", false),
+                Arrays.asList("test"), FixGoal.GNSS, false, false);
+        try {
+            try (ActivityScenario<SettingsActivity> scenario =
+                         ActivityScenario.launch(SettingsActivity.class)) {
+                AtomicReference<AlertDialog> currentDialog = new AtomicReference<>();
+                scenario.onActivity(screen -> currentDialog.set(screen.showEvaluationInput(false, config)));
+                scenario.onActivity(screen -> {
+                    AlertDialog dialog = currentDialog.get();
+                    LinearLayout form = (LinearLayout) ((ViewGroup)
+                            dialog.findViewById(android.R.id.custom)).getChildAt(0);
+                    EditText latitude = (EditText) form.getChildAt(2);
+                    EditText longitude = (EditText) form.getChildAt(3);
+                    CheckBox confirmation = (CheckBox) form.getChildAt(4);
+                    assertEquals("", latitude.getText().toString());
+                    assertEquals("", longitude.getText().toString());
+                    latitude.setText("61.442345395");
+                    longitude.setText("23.561839243");
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                    assertTrue(dialog.isShowing());
+                    assertFalse(context.getSharedPreferences("evaluation_reference", Context.MODE_PRIVATE)
+                            .contains("latitude"));
+                    confirmation.setChecked(true);
+                    latitude.setText("91");
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                    assertTrue(dialog.isShowing());
+                    assertFalse(context.getSharedPreferences("evaluation_reference", Context.MODE_PRIVATE)
+                            .contains("latitude"));
+                    latitude.setText("61.442345395");
+                    dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+                });
+                scenario.onActivity(screen -> currentDialog.set(screen.showEvaluationInput(false, config)));
+                scenario.onActivity(screen -> {
+                    AlertDialog dialog = currentDialog.get();
+                    LinearLayout form = (LinearLayout) ((ViewGroup)
+                            dialog.findViewById(android.R.id.custom)).getChildAt(0);
+                    assertEquals("", ((EditText) form.getChildAt(2)).getText().toString());
+                    ((EditText) form.getChildAt(2)).setText("61.442345395");
+                    ((EditText) form.getChildAt(3)).setText("23.561839243");
+                    ((CheckBox) form.getChildAt(4)).setChecked(true);
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                    assertEquals("61.442345395",
+                            context.getSharedPreferences("evaluation_reference", Context.MODE_PRIVATE)
+                                    .getString("latitude", ""));
+                });
+            }
+            try (ActivityScenario<SettingsActivity> scenario =
+                         ActivityScenario.launch(SettingsActivity.class)) {
+                scenario.onActivity(screen -> {
+                    AlertDialog dialog = screen.showEvaluationInput(true, config);
+                    LinearLayout form = (LinearLayout) ((ViewGroup)
+                            dialog.findViewById(android.R.id.custom)).getChildAt(0);
+                    assertEquals("61.442345395", ((EditText) form.getChildAt(2)).getText().toString());
+                    assertEquals("23.561839243", ((EditText) form.getChildAt(3)).getText().toString());
+                    assertFalse(((CheckBox) form.getChildAt(4)).isChecked());
+                    ((EditText) form.getChildAt(2)).setText("-45.123456789");
+                    dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+                    AlertDialog reopened = screen.showEvaluationInput(false, config);
+                    LinearLayout reopenedForm = (LinearLayout) ((ViewGroup)
+                            reopened.findViewById(android.R.id.custom)).getChildAt(0);
+                    assertEquals("61.442345395",
+                            ((EditText) reopenedForm.getChildAt(2)).getText().toString());
+                    reopened.dismiss();
+                });
+            }
+        } finally {
+            context.getSharedPreferences("evaluation_reference", Context.MODE_PRIVATE).edit().clear().commit();
+        }
     }
 
     @Test public void evaluationUsesUnsavedFormSnapshotWithoutSaving() throws Exception {
