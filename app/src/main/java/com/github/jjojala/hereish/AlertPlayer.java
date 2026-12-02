@@ -5,6 +5,9 @@ package com.github.jjojala.hereish;
 
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 
 import com.github.jjojala.hereish.nmea.FixAlerts;
 
@@ -17,6 +20,26 @@ import com.github.jjojala.hereish.nmea.FixAlerts;
 final class AlertPlayer {
     private ToneGenerator soft;
     private ToneGenerator loud;
+
+    static void playEvaluation(EvaluationAudio.Signal signal) {
+        int duration = signal == EvaluationAudio.Signal.COMPLETE ? 1200 : 350;
+        int tone = signal == EvaluationAudio.Signal.COMPLETE
+                ? ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : ToneGenerator.TONE_PROP_BEEP;
+        ToneGenerator generator = null;
+        try {
+            generator = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80);
+            if (!generator.startTone(tone, duration)) {
+                Log.w("AlertPlayer", "Could not start evaluation tone");
+                generator.release();
+                return;
+            }
+            ToneGenerator playing = generator;
+            new Handler(Looper.getMainLooper()).postDelayed(playing::release, duration + 200);
+        } catch (RuntimeException e) {
+            if (generator != null) generator.release();
+            Log.w("AlertPlayer", "Could not play evaluation tone", e);
+        }
+    }
 
     void play(FixAlerts.Alert alert) {
         try {
