@@ -47,6 +47,28 @@ public final class EvaluationService extends Service {
             if (listener != null && startupError != null) listener.onError(startupError);
             else if (listener != null && evaluation != null && !evaluation.complete()) progress();
         }
+
+        void skip(int index) {
+            if (evaluation == null || evaluation.complete() || evaluation.currentIndex() != index) return;
+            long now = SystemClock.elapsedRealtime();
+            evaluation.skip(now);
+            advance(now);
+        }
+
+        boolean finishEarly(int index) {
+            if (evaluation == null || evaluation.complete() || evaluation.currentIndex() != index) return false;
+            long now = SystemClock.elapsedRealtime();
+            if (evaluation.progress(now).remainingSeconds == 0 && evaluation.tick(now)) {
+                advance(now);
+                return true;
+            }
+            if (!evaluation.finishEarly(now)) {
+                progress();
+                return false;
+            }
+            advance(now);
+            return true;
+        }
     }
 
     private final LocalBinder binder = new LocalBinder();
@@ -67,19 +89,24 @@ public final class EvaluationService extends Service {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (evaluation == null) return;
-            if (evaluation.tick(SystemClock.elapsedRealtime())) {
-                if (evaluation.complete()) {
-                    if (listener != null) listener.onComplete(evaluation.results());
-                    stopSelf();
-                    return;
-                }
-                evaluation.beginNext(SystemClock.elapsedRealtime());
-                connectCurrent();
-            }
+            if (evaluation.tick(SystemClock.elapsedRealtime())
+                    && !advance(SystemClock.elapsedRealtime())) return;
             progress();
             handler.postDelayed(this, 1_000);
         }
     };
+
+    private boolean advance(long now) {
+        if (evaluation.complete()) {
+            handler.removeCallbacks(tick);
+            if (listener != null) listener.onComplete(evaluation.results());
+            stopSelf();
+            return false;
+        }
+        evaluation.beginNext(now);
+        connectCurrent();
+        return true;
+    }
 
     @Override public void onCreate() {
         super.onCreate();

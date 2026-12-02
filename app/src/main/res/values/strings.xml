@@ -85,7 +85,7 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_button">Evaluate</string>
     <string name="evaluation_title">Evaluate mountpoints</string>
     <string name="evaluation_notification">Evaluating corrections; mock locations are off</string>
-    <string name="evaluation_instructions">Enter the antenna position in WGS 84-compatible decimal degrees. Keep the antenna stationary over the reference point. Each mountpoint may take up to four minutes. Leaving Settings cancels the evaluation.</string>
+    <string name="evaluation_instructions">Enter the antenna position in WGS 84-compatible decimal degrees. Keep the antenna stationary over the reference point. Each mountpoint may take up to five minutes. Leaving Settings cancels the evaluation.</string>
     <string name="evaluation_latitude">Latitude (decimal degrees)</string>
     <string name="evaluation_longitude">Longitude (decimal degrees)</string>
     <string name="evaluation_confirm_stationary">The antenna is stationary at this reference position</string>
@@ -100,10 +100,17 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_measuring">Measuring horizontal error</string>
     <string name="evaluation_live_waiting">\nWaiting for measurement samples</string>
     <string name="evaluation_live_measurements">\nProvisional 95th percentile: %1$.3f m\nReliable time so far: %2$.1f%%\nSamples: %3$d</string>
+    <string name="evaluation_skip">Skip mountpoint</string>
+    <string name="evaluation_finish_early">Finish measurement</string>
+    <string name="evaluation_finish_requirement">\nEarly finish requires at least 60 samples and 90%% reliable time.</string>
+    <string name="evaluation_finish_unavailable">Early finish requires at least 60 samples and 90%% reliable time.</string>
     <string name="evaluation_results_title">Suggested mountpoint order</string>
     <string name="evaluation_results_explanation">Successful results require at least 90%% reliable time and 60 distinct samples. Results are short-term observations, not a guarantee of accuracy.</string>
     <string name="evaluation_result_success">%1$s: 95th percentile %2$.3f m; reliable %3$.1f%%; %4$d samples%5$s</string>
     <string name="evaluation_result_incomplete">%1$s: unsuccessful; reliable %2$.1f%%; %3$d samples%4$s</string>
+    <string name="evaluation_result_skipped"> · skipped by user</string>
+    <string name="evaluation_result_duration"> · measured %1$.1f s</string>
+    <string name="evaluation_result_early"> · ended early by user</string>
     <string name="evaluation_apply">Use suggested order</string>
     <string name="evaluation_saved_after_save">Suggested order applied. Use Save to persist it.</string>
     <string name="evaluation_interrupted">Evaluation interrupted; partial results were discarded.</string>

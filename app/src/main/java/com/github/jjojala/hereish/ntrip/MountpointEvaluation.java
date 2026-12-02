@@ -11,7 +11,7 @@ import java.util.List;
 public final class MountpointEvaluation {
     public static final long ACQUISITION_MS = 120_000;
     public static final long SETTLING_MS = 30_000;
-    public static final long MEASUREMENT_MS = 120_000;
+    public static final long MEASUREMENT_MS = 180_000;
     private static final long FIX_FRESH_MS = 5_000;
     private static final long DATA_FRESH_MS = 10_000;
     private static final long SAMPLE_MS = 1_000;
@@ -24,15 +24,22 @@ public final class MountpointEvaluation {
         public final double reliableFraction;
         public final int samples;
         public final String detail;
+        public final long measurementMs;
+        public final boolean endedEarly;
+        public final boolean skipped;
 
         Result(String mountpoint, boolean reliable, double percentile95Meters,
-               double reliableFraction, int samples, String detail) {
+               double reliableFraction, int samples, String detail, long measurementMs,
+               boolean endedEarly, boolean skipped) {
             this.mountpoint = mountpoint;
             this.reliable = reliable;
             this.percentile95Meters = percentile95Meters;
             this.reliableFraction = reliableFraction;
             this.samples = samples;
             this.detail = detail;
+            this.measurementMs = measurementMs;
+            this.endedEarly = endedEarly;
+            this.skipped = skipped;
         }
     }
 
@@ -42,14 +49,16 @@ public final class MountpointEvaluation {
         public final int samples;
         public final double percentile95Meters;
         public final double reliableFraction;
+        public final boolean canFinishEarly;
 
         private Progress(boolean measuring, long remainingSeconds, int samples,
-                         double percentile95Meters, double reliableFraction) {
+                         double percentile95Meters, double reliableFraction, boolean canFinishEarly) {
             this.measuring = measuring;
             this.remainingSeconds = remainingSeconds;
             this.samples = samples;
             this.percentile95Meters = percentile95Meters;
             this.reliableFraction = reliableFraction;
+            this.canFinishEarly = canFinishEarly;
         }
     }
 
@@ -102,7 +111,8 @@ public final class MountpointEvaluation {
         long remaining = duration - elapsed;
         double fraction = measuring && elapsed > 0 ? (double) reliableMs / elapsed : 0;
         return new Progress(measuring, (remaining + 999) / 1_000, errors.size(),
-                percentile95(), fraction);
+                percentile95(), fraction, measuring && elapsed > 0
+                        && errors.size() >= MIN_SAMPLES && reliableMs * 10 >= elapsed * 9);
     }
 
     public void data(long now) {
@@ -140,7 +150,7 @@ public final class MountpointEvaluation {
         if (measurementStart < 0) {
             if (now - started >= ACQUISITION_MS) {
                 finish(false, Double.NaN, 0, "Fix goal not reached within timeout"
-                        + (detail == null ? "" : " · " + detail));
+                        + (detail == null ? "" : " · " + detail), 0, false, false);
                 return true;
             }
             if (now - started >= SETTLING_MS && valid && lastFix >= started + SETTLING_MS) {
@@ -163,8 +173,24 @@ public final class MountpointEvaluation {
         double p95 = percentile95();
         double fraction = (double) reliableMs / MEASUREMENT_MS;
         finish(reliableMs >= MEASUREMENT_MS * 9 / 10 && errors.size() >= MIN_SAMPLES,
-                p95, fraction, detail);
+                p95, fraction, detail, MEASUREMENT_MS, false, false);
         return true;
+    }
+
+    /** Finish using the already observed samples; unobserved time is not counted as reliable. */
+    public boolean finishEarly(long now) {
+        if (complete() || !measuring() || now - measurementStart >= MEASUREMENT_MS
+                || !progress(now).canFinishEarly) return false;
+        long elapsed = now - measurementStart;
+        finish(true, percentile95(), (double) reliableMs / elapsed, detail, elapsed, true, false);
+        return true;
+    }
+
+    public void skip(long now) {
+        if (complete()) throw new IllegalStateException("Evaluation is complete");
+        long elapsed = measuring() ? Math.min(MEASUREMENT_MS, Math.max(0, now - measurementStart)) : 0;
+        double fraction = elapsed > 0 ? (double) reliableMs / elapsed : 0;
+        finish(false, percentile95(), fraction, detail, elapsed, false, true);
     }
 
     private double percentile95() {
@@ -174,8 +200,10 @@ public final class MountpointEvaluation {
         return sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
     }
 
-    private void finish(boolean reliable, double p95, double fraction, String reason) {
-        results.add(new Result(names.get(index), reliable, p95, fraction, errors.size(), reason));
+    private void finish(boolean reliable, double p95, double fraction, String reason,
+                        long measurementMs, boolean endedEarly, boolean skipped) {
+        results.add(new Result(names.get(index), reliable, p95, fraction, errors.size(), reason,
+                measurementMs, endedEarly, skipped));
         if (results.size() < names.size()) index++;
     }
 

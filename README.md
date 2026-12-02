@@ -274,7 +274,7 @@ The temporary foreground evaluation connects mountpoints one at a time; it does
 not publish mock locations or run normal failover. Each attempt has up to two
 minutes to connect and reach the profile's fix goal, including a 30-second
 settling period. After fresh corrections and a fresh goal-meeting fix, it
-measures for two minutes. It samples at most one distinct GGA epoch per second.
+measures for three minutes. It samples at most one distinct GGA epoch per second.
 Success requires at least 90% of the measurement time with fresh corrections
 and a fresh goal-meeting fix, plus at least 60 distinct samples.
 The evaluation view counts down the remaining time in each phase. During
@@ -283,6 +283,14 @@ error, and reliable time as a percentage of the elapsed measurement time.
 These live figures can change until the measurement finishes. An acquisition
 timeout means the connection and fix requirements were not met in time; it
 does not necessarily mean that the connection itself failed.
+
+Use **Skip mountpoint** during acquisition or measurement to mark the current
+mountpoint unsuccessful and immediately move on. **Finish measurement** accepts
+the current result early once it has at least 60 distinct samples and 90%
+reliable time over the elapsed measurement period. Results show the measurement
+duration and whether they were skipped or ended early. Shorter or unequal
+measurement periods may make mountpoint comparisons less representative; for
+the most comparable results, let each measurement run for the full three minutes.
 
 The suggested order puts successful mountpoints first by their 95th-percentile
 horizontal error; unsuccessful ones retain their previous relative order.
