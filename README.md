@@ -236,14 +236,15 @@ accuracy, so prolonged poor GGA quality drives switching instead.
 
 ### Evaluate selected mountpoints
 
-With the normal service stopped, save the receiver and profile settings first.
-In Settings, **Evaluate** tests the saved list for that profile using the saved
-TCP, Bluetooth or simulated receiver. For real measurements, enter the stationary antenna position in WGS 84-compatible
+With the normal service stopped, **Evaluate** in Settings tests the selected
+mountpoints using the current receiver, caster, fix-goal and audio settings,
+including unsaved changes. Evaluation takes a snapshot when started; it does
+not save those settings. For real measurements, enter the stationary antenna position in WGS 84-compatible
 decimal latitude and longitude and confirm the antenna is at the reference
 point. Use coordinates for the antenna itself, not an uncorrected survey mark.
 No elevation comparison is made.
 
-For demonstrations, select and save the simulated receiver before evaluation.
+For demonstrations, select the simulated receiver before evaluation.
 It generates a moving walk near Helsinki (starting at approximately
 `60.1699`, `24.9384`) and cycles fix quality, including no-fix periods.
 Enter any valid reference coordinates and acknowledge the simulation warning.
@@ -305,7 +306,7 @@ does not necessarily mean that the connection itself failed.
 When audio alerts are enabled in Settings, a short tone signals the transition
 to the next mountpoint and a different, longer tone signals completion. Both
 use Android's notification audio stream and are subject to its volume and
-device sound policy. The saved audio setting is read when evaluation starts.
+device sound policy. The current audio setting is used when evaluation starts.
 
 Use **Skip mountpoint** during acquisition or measurement to mark the current
 mountpoint unsuccessful and immediately move on. **Finish measurement** accepts

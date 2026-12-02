@@ -22,6 +22,13 @@ import android.os.ParcelFileDescriptor;
 import android.location.Location;
 import android.location.LocationManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.Spinner;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -33,6 +40,7 @@ import androidx.test.rule.GrantPermissionRule;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
 import com.github.jjojala.hereish.ntrip.MountpointEvaluation;
 import com.github.jjojala.hereish.nmea.NmeaParser;
+import com.github.jjojala.hereish.nmea.FixGoal;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -42,6 +50,7 @@ import org.junit.runner.RunWith;
 
 import java.io.OutputStream;
 import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +68,150 @@ public class EvaluationServiceTest {
     @Rule public final TestRule bluetooth = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             ? GrantPermissionRule.grant(Manifest.permission.BLUETOOTH_CONNECT)
             : new ExternalResource() { };
+
+    private static Intent evaluationIntent(Context context, double latitude, double longitude) {
+        GnssSettings gnss = new GnssSettings(context);
+        NtripSettings ntrip = new NtripSettings(context);
+        EvaluationConfig config = new EvaluationConfig(gnss.source(), gnss.tcpHost(), gnss.tcpPort(),
+                gnss.bluetoothAddress(), gnss.bluetoothSecure(), ntrip.load(),
+                ntrip.loadMountpoints(false), ntrip.fixGoal(false), ntrip.sendsPosition(),
+                new AlertSettings(context).isAudioEnabled());
+        return config.intent(context, latitude, longitude);
+    }
+
+    @Test public void evaluationUsesUnsavedFormSnapshotWithoutSaving() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        try (ServerSocket caster = new ServerSocket(0)) {
+            NtripSettings settings = new NtripSettings(context);
+            GnssSettings gnss = new GnssSettings(context);
+            gnss.save(GnssSettings.TCP, "saved-receiver", 10110, "", true);
+            settings.save(true, false,
+                    new NtripConfig("127.0.0.1", caster.getLocalPort(), "saved", "old", "oldpass", false));
+            settings.saveSourcetable("ntrip://127.0.0.1:" + caster.getLocalPort(),
+                    "STR;new;id;RTCM 3;1004;1;GPS;NET;FIN;60;24;0;0;GEN;NONE;N;N\n");
+            new AlertSettings(context).setAudioEnabled(true);
+            CountDownLatch requestReceived = new CountDownLatch(1);
+            AtomicReference<String> request = new AtomicReference<>();
+            Thread server = new Thread(() -> {
+                try (Socket socket = caster.accept()) {
+                    socket.setSoTimeout(10_000);
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    int b;
+                    while ((b = socket.getInputStream().read()) >= 0) {
+                        bytes.write(b);
+                        String text = bytes.toString("ISO-8859-1");
+                        if (text.endsWith("\r\n\r\n")) { request.set(text); break; }
+                    }
+                    socket.getOutputStream().write("ICY 200 OK\r\n".getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().flush();
+                } catch (Exception e) {
+                    android.util.Log.e("EvaluationServiceTest", "Caster failed", e);
+                } finally {
+                    requestReceived.countDown();
+                }
+            });
+            server.setDaemon(true);
+            server.start();
+            try (ActivityScenario<SettingsActivity> scenario =
+                         ActivityScenario.launch(SettingsActivity.class)) {
+                AtomicReference<AlertDialog> selection = new AtomicReference<>();
+                scenario.onActivity(screen -> {
+                    ((RadioButton) screen.findViewById(R.id.source_simulated)).setChecked(true);
+                    ((EditText) screen.findViewById(R.id.ntrip_user)).setText("newuser");
+                    ((EditText) screen.findViewById(R.id.ntrip_password)).setText("newpass");
+                    ((CheckBox) screen.findViewById(R.id.ntrip_send_gga)).setChecked(true);
+                    ((CheckBox) screen.findViewById(R.id.audio_alerts)).setChecked(false);
+                    ((Spinner) screen.findViewById(R.id.ntrip_fix_goal)).setSelection(FixGoal.GNSS.ordinal());
+                    selection.set(screen.showMountpointSelection(false));
+                });
+                scenario.onActivity(screen -> {
+                    AlertDialog dialog = selection.get();
+                    dialog.getListView().performItemClick(dialog.getListView().getChildAt(0), 0, 0);
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                });
+                scenario.onActivity(screen -> {
+                    LinearLayout rows = screen.findViewById(R.id.ntrip_selected_mountpoints);
+                    LinearLayout second = (LinearLayout) rows.getChildAt(1);
+                    ((LinearLayout) second.getChildAt(1)).getChildAt(0).performClick();
+                    EvaluationConfig snapshot = screen.currentEvaluationConfig(false);
+                    assertEquals(GnssSettings.SIMULATED, snapshot.source);
+                    assertEquals(Arrays.asList("new", "saved"), snapshot.mountpoints);
+                    assertEquals(FixGoal.GNSS, snapshot.goal);
+                    assertTrue(snapshot.sendPosition);
+                    assertFalse(snapshot.audioEnabled);
+                    EvaluationConfig decoded = EvaluationConfig.fromIntent(snapshot.intent(screen, 60, 24));
+                    assertEquals(snapshot.mountpoints, decoded.mountpoints);
+                    assertEquals(snapshot.goal, decoded.goal);
+                    assertTrue(decoded.sendPosition);
+                    assertFalse(decoded.audioEnabled);
+                    assertEquals("newpass", decoded.profile.password);
+                    screen.evaluatePrimary(null);
+                });
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation()
+                        .getUiAutomation().getRootInActiveWindow();
+                assertTrue(root != null);
+                assertFalse(root.findAccessibilityNodeInfosByText(
+                        context.getString(R.string.evaluation_confirm_simulated)).isEmpty());
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+                scenario.onActivity(screen -> {
+                    screen.startEvaluation(false, 60, 24);
+                });
+                assertTrue(requestReceived.await(15, TimeUnit.SECONDS));
+                assertTrue(request.get().contains("GET /new "));
+                assertTrue(request.get().contains("Authorization: Basic bmV3dXNlcjpuZXdwYXNz"));
+                assertEquals(GnssSettings.TCP, gnss.source());
+                assertEquals("old", settings.load().user);
+                assertEquals("oldpass", settings.load().password);
+                assertEquals(Arrays.asList("saved"), settings.loadMountpoints(false));
+                assertFalse(settings.sendsPosition());
+                assertTrue(new AlertSettings(context).isAudioEnabled());
+            }
+        } finally {
+            context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
+            context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+            context.getSharedPreferences("alerts", Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    @Test public void fallbackSnapshotUsesUnsavedFallbackAndReceiverSettings() {
+        Context context = ApplicationProvider.getApplicationContext();
+        GnssSettings gnss = new GnssSettings(context);
+        NtripSettings settings = new NtripSettings(context);
+        gnss.save(GnssSettings.SIMULATED, "", 10110, "", true);
+        settings.saveFallback(true, false,
+                new NtripConfig("fallback", 2101, "fallback-a", "saved", "secret", false));
+        try (ActivityScenario<SettingsActivity> scenario =
+                     ActivityScenario.launch(SettingsActivity.class)) {
+            scenario.onActivity(screen -> {
+                ((RadioButton) screen.findViewById(R.id.source_tcp)).setChecked(true);
+                ((EditText) screen.findViewById(R.id.tcp_host)).setText("receiver");
+                ((EditText) screen.findViewById(R.id.tcp_port)).setText("1234");
+                ((EditText) screen.findViewById(R.id.ntrip_fallback_user)).setText("edited");
+                ((EditText) screen.findViewById(R.id.ntrip_fallback_password)).setText("editedpass");
+                ((CheckBox) screen.findViewById(R.id.ntrip_fallback_send_gga)).setChecked(true);
+                ((CheckBox) screen.findViewById(R.id.ntrip_fallback_tls)).setChecked(true);
+                ((Spinner) screen.findViewById(R.id.ntrip_fallback_fix_goal))
+                        .setSelection(FixGoal.RTK_FIXED.ordinal());
+                EvaluationConfig snapshot = screen.currentEvaluationConfig(true);
+                assertEquals(GnssSettings.TCP, snapshot.source);
+                assertEquals("receiver", snapshot.receiverHost);
+                assertEquals(1234, snapshot.receiverPort);
+                assertEquals("edited", snapshot.profile.user);
+                assertEquals("editedpass", snapshot.profile.password);
+                assertEquals(FixGoal.RTK_FIXED, snapshot.goal);
+                assertTrue(snapshot.sendPosition);
+                assertTrue(snapshot.profile.tls);
+                assertEquals(Arrays.asList("fallback-a"), snapshot.mountpoints);
+                assertEquals(GnssSettings.SIMULATED, gnss.source());
+                assertEquals("saved", settings.loadFallback().user);
+                assertFalse(settings.fallbackSendsPosition());
+            });
+        } finally {
+            context.getSharedPreferences("gnss", Context.MODE_PRIVATE).edit().clear().commit();
+            context.getSharedPreferences("ntrip", Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
 
     @Test public void backgroundingSettingsKeepsEvaluationRunningUntilDestroyed() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -127,9 +280,7 @@ public class EvaluationServiceTest {
             }
             @Override public void onServiceDisconnected(ComponentName name) { }
         };
-        Intent intent = new Intent(context, EvaluationService.class)
-                .putExtra(EvaluationService.EXTRA_LATITUDE, 60.0)
-                .putExtra(EvaluationService.EXTRA_LONGITUDE, 24.0);
+        Intent intent = evaluationIntent(context, 60.0, 24.0);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
             else context.startService(intent);
@@ -200,9 +351,7 @@ public class EvaluationServiceTest {
                 }
                 @Override public void onServiceDisconnected(ComponentName name) { }
             };
-            Intent intent = new Intent(context, EvaluationService.class)
-                    .putExtra(EvaluationService.EXTRA_LATITUDE, 60.1699)
-                    .putExtra(EvaluationService.EXTRA_LONGITUDE, 24.9384);
+            Intent intent = evaluationIntent(context, 60.1699, 24.9384);
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
                 else context.startService(intent);
@@ -301,9 +450,7 @@ public class EvaluationServiceTest {
                 }
                 @Override public void onServiceDisconnected(ComponentName name) { }
             };
-            Intent intent = new Intent(context, EvaluationService.class)
-                    .putExtra(EvaluationService.EXTRA_LATITUDE, 60.0)
-                    .putExtra(EvaluationService.EXTRA_LONGITUDE, 24.0);
+            Intent intent = evaluationIntent(context, 60.0, 24.0);
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
                 else context.startService(intent);
