@@ -36,6 +36,23 @@ public final class MountpointEvaluation {
         }
     }
 
+    public static final class Progress {
+        public final boolean measuring;
+        public final long remainingSeconds;
+        public final int samples;
+        public final double percentile95Meters;
+        public final double reliableFraction;
+
+        private Progress(boolean measuring, long remainingSeconds, int samples,
+                         double percentile95Meters, double reliableFraction) {
+            this.measuring = measuring;
+            this.remainingSeconds = remainingSeconds;
+            this.samples = samples;
+            this.percentile95Meters = percentile95Meters;
+            this.reliableFraction = reliableFraction;
+        }
+    }
+
     private final double referenceLat;
     private final double referenceLon;
     private final int minimumQuality;
@@ -76,6 +93,17 @@ public final class MountpointEvaluation {
     public int count() { return names.size(); }
     public boolean measuring() { return measurementStart >= 0; }
     public boolean complete() { return results.size() == names.size(); }
+
+    public Progress progress(long now) {
+        boolean measuring = measuring();
+        long start = measuring ? measurementStart : started;
+        long duration = measuring ? MEASUREMENT_MS : ACQUISITION_MS;
+        long elapsed = Math.min(duration, Math.max(0, now - start));
+        long remaining = duration - elapsed;
+        double fraction = measuring && elapsed > 0 ? (double) reliableMs / elapsed : 0;
+        return new Progress(measuring, (remaining + 999) / 1_000, errors.size(),
+                percentile95(), fraction);
+    }
 
     public void data(long now) {
         if (firstData < 0) firstData = now;
@@ -132,13 +160,18 @@ public final class MountpointEvaluation {
         }
         lastTick = end;
         if (now - measurementStart < MEASUREMENT_MS) return false;
-        Collections.sort(errors);
-        double p95 = errors.isEmpty() ? Double.NaN
-                : errors.get((int) Math.ceil(errors.size() * 0.95) - 1);
+        double p95 = percentile95();
         double fraction = (double) reliableMs / MEASUREMENT_MS;
         finish(reliableMs >= MEASUREMENT_MS * 9 / 10 && errors.size() >= MIN_SAMPLES,
                 p95, fraction, detail);
         return true;
+    }
+
+    private double percentile95() {
+        if (errors.isEmpty()) return Double.NaN;
+        List<Double> sorted = new ArrayList<>(errors);
+        Collections.sort(sorted);
+        return sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
     }
 
     private void finish(boolean reliable, double p95, double fraction, String reason) {

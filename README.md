@@ -277,6 +277,12 @@ settling period. After fresh corrections and a fresh goal-meeting fix, it
 measures for two minutes. It samples at most one distinct GGA epoch per second.
 Success requires at least 90% of the measurement time with fresh corrections
 and a fresh goal-meeting fix, plus at least 60 distinct samples.
+The evaluation view counts down the remaining time in each phase. During
+measurement it shows the sample count, provisional 95th-percentile horizontal
+error, and reliable time as a percentage of the elapsed measurement time.
+These live figures can change until the measurement finishes. An acquisition
+timeout means the connection and fix requirements were not met in time; it
+does not necessarily mean that the connection itself failed.
 
 The suggested order puts successful mountpoints first by their 95th-percentile
 horizontal error; unsuccessful ones retain their previous relative order.

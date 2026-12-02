@@ -132,7 +132,7 @@ public class EvaluationServiceTest {
                     ((EvaluationService.LocalBinder) service).setListener(
                             new EvaluationService.Listener() {
                                 @Override public void onProgress(int index, int count,
-                                        String mountpoint, boolean measuring) { }
+                                        String mountpoint, MountpointEvaluation.Progress progress) { }
                                 @Override public void onComplete(List<MountpointEvaluation.Result> value) {
                                     results.set(value);
                                     completed.countDown();

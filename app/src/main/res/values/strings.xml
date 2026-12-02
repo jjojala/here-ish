@@ -95,9 +95,11 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_need_receiver">Configure a real TCP or Bluetooth receiver and at least one saved mountpoint before evaluation.</string>
     <string name="evaluation_permission">Grant location and receiver permissions, then start evaluation again.</string>
     <string name="evaluation_start_failed">Could not start evaluation. Check the saved receiver and caster settings and ensure the normal service is stopped.</string>
-    <string name="evaluation_progress">%1$d of %2$d: %3$s\n%4$s\nLeaving Settings cancels evaluation.</string>
+    <string name="evaluation_progress">%1$d of %2$d: %3$s\n%4$s\nTime remaining: %5$d s%6$s\nLeaving Settings cancels evaluation.</string>
     <string name="evaluation_acquiring">Connecting / waiting for fix goal</string>
     <string name="evaluation_measuring">Measuring horizontal error</string>
+    <string name="evaluation_live_waiting">\nWaiting for measurement samples</string>
+    <string name="evaluation_live_measurements">\nProvisional 95th percentile: %1$.3f m\nReliable time so far: %2$.1f%%\nSamples: %3$d</string>
     <string name="evaluation_results_title">Suggested mountpoint order</string>
     <string name="evaluation_results_explanation">Successful results require at least 90%% reliable time and 60 distinct samples. Results are short-term observations, not a guarantee of accuracy.</string>
     <string name="evaluation_result_success">%1$s: 95th percentile %2$.3f m; reliable %3$.1f%%; %4$d samples%5$s</string>
