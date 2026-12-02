@@ -16,8 +16,8 @@ android {
         applicationId 'com.github.jjojala.hereish'
         minSdk 24
         targetSdk 35
-        versionCode((project.findProperty('app.versionCode') ?: '12') as Integer)
-        def baseVersion = project.findProperty('app.versionName') ?: '0.6.0'
+        versionCode((project.findProperty('app.versionCode') ?: '13') as Integer)
+        def baseVersion = project.findProperty('app.versionName') ?: '0.7.0'
         def snapshotSha = project.findProperty('app.snapshotSha')
         versionName snapshotSha ? "${baseVersion}-SNAPSHOT-${snapshotSha}" : baseVersion
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
