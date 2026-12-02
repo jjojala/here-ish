@@ -182,8 +182,8 @@ Sourcetable refreshes run on separate worker threads and update the settings
 UI on the main thread.
 
 Mountpoint evaluation runs only while the normal service is stopped. The
-settings screen starts a separate temporary foreground service using saved
-receiver and profile settings; it forwards corrections and publishes fresh
+settings screen starts a separate temporary foreground service using a snapshot
+of current receiver, profile and audio settings without saving them; it forwards corrections and publishes fresh
 receiver fixes through the shared mock GPS publisher, even during acquisition.
 The same transport factory supports TCP, Bluetooth and simulated receivers.
 Simulated evaluation uses a real caster stream but cannot assess its accuracy.

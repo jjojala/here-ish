@@ -547,37 +547,39 @@ public class SettingsActivity extends Activity {
 
     public void evaluateFallback(View view) { prepareEvaluation(true); }
 
-    private void prepareEvaluation(boolean fallback) {
-        NtripSettings settings = new NtripSettings(this);
-        GnssSettings gnss = new GnssSettings(this);
-        NtripConfig saved = fallback ? settings.loadFallback() : settings.load();
+    EvaluationConfig currentEvaluationConfig(boolean fallback) {
         NtripConfig current = fallback ? currentFallbackConfig() : currentNtripConfig();
+        current = new NtripConfig(current.host,
+                port(fallback ? ntripFallbackPort : ntripPort, -1), current.mountpoint,
+                current.user, current.password, current.tls);
         List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
-        if (!saved.isComplete() || selected.isEmpty()) {
-            Toast.makeText(this, R.string.evaluation_need_receiver, Toast.LENGTH_LONG).show();
-            return;
-        }
         String source = tcp.isChecked() ? GnssSettings.TCP
                 : bluetooth.isChecked() ? GnssSettings.BLUETOOTH : GnssSettings.SIMULATED;
         int device = devices.getSelectedItemPosition();
         String address = device >= 0 && device < addresses.size() ? addresses.get(device) : "";
-        boolean matches = source.equals(gnss.source())
-                && (!GnssSettings.TCP.equals(source)
-                || (tcpHost.getText().toString().trim().equals(gnss.tcpHost())
-                && port(tcpPort, 10110) == gnss.tcpPort()))
-                && (!GnssSettings.BLUETOOTH.equals(source)
-                || (address.equals(gnss.bluetoothAddress())
-                && btSecure.isChecked() == gnss.bluetoothSecure()))
-                && current.host.equals(saved.host) && current.port == saved.port
-                && current.tls == saved.tls && current.user.equals(saved.user)
-                && current.password.equals(saved.password)
-                && selected.equals(settings.loadMountpoints(fallback))
-                && (fallback ? ntripFallbackSendGga.isChecked() == settings.fallbackSendsPosition()
-                : ntripSendGga.isChecked() == settings.sendsPosition())
-                && (fallback ? ntripFallbackFixGoal : ntripFixGoal).getSelectedItemPosition()
-                == settings.fixGoal(fallback).ordinal();
-        if (!matches) {
-            Toast.makeText(this, R.string.evaluation_save_first, Toast.LENGTH_LONG).show();
+        int goal = (fallback ? ntripFallbackFixGoal : ntripFixGoal).getSelectedItemPosition();
+        return new EvaluationConfig(source, tcpHost.getText().toString().trim(), port(tcpPort, -1),
+                address, btSecure.isChecked(), current, selected,
+                goal >= 0 && goal < FixGoal.values().length ? FixGoal.values()[goal] : null,
+                (fallback ? ntripFallbackSendGga : ntripSendGga).isChecked(), audio.isChecked());
+    }
+
+    private boolean validEvaluationConfig(EvaluationConfig config, boolean fallback) {
+        if (!config.isValid()) {
+            Toast.makeText(this, R.string.evaluation_need_receiver, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        String selectionCaster = fallback ? fallbackSelectionCaster : primarySelectionCaster;
+        if (!casterKey(config.profile).equals(selectionCaster)) {
+            Toast.makeText(this, R.string.ntrip_mountpoints_changed_caster, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
+    private void prepareEvaluation(boolean fallback) {
+        EvaluationConfig config = currentEvaluationConfig(fallback);
+        if (!validEvaluationConfig(config, fallback)) {
             return;
         }
         ArrayList<String> permissions = new ArrayList<>();
@@ -585,7 +587,7 @@ public class SettingsActivity extends Activity {
                 != PackageManager.PERMISSION_GRANTED) {
             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
-        if (GnssSettings.BLUETOOTH.equals(source) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (GnssSettings.BLUETOOTH.equals(config.source) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
                 != PackageManager.PERMISSION_GRANTED) {
             permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
@@ -595,11 +597,11 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, R.string.evaluation_permission, Toast.LENGTH_LONG).show();
             return;
         }
-        showEvaluationInput(fallback);
+        showEvaluationInput(fallback, config);
     }
 
-    private void showEvaluationInput(boolean fallback) {
-        boolean usingSimulation = GnssSettings.SIMULATED.equals(new GnssSettings(this).source());
+    private void showEvaluationInput(boolean fallback, EvaluationConfig config) {
+        boolean usingSimulation = GnssSettings.SIMULATED.equals(config.source);
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (24 * getResources().getDisplayMetrics().density);
@@ -646,24 +648,27 @@ public class SettingsActivity extends Activity {
                         return;
                     }
                     dialog.dismiss();
-                    startEvaluation(fallback, lat, lon);
+                    startEvaluation(fallback, config, lat, lon);
                 }));
         dialog.show();
     }
 
     void startEvaluation(boolean fallback, double latitude, double longitude) {
+        EvaluationConfig config = currentEvaluationConfig(fallback);
+        if (!validEvaluationConfig(config, fallback)) return;
+        startEvaluation(fallback, config, latitude, longitude);
+    }
+
+    private void startEvaluation(boolean fallback, EvaluationConfig config, double latitude, double longitude) {
         if (ForegroundService.isRunning()) {
             Toast.makeText(this, R.string.evaluation_start_failed, Toast.LENGTH_LONG).show();
             return;
         }
         evaluationFallback = fallback;
-        evaluationSimulated = GnssSettings.SIMULATED.equals(new GnssSettings(this).source());
+        evaluationSimulated = GnssSettings.SIMULATED.equals(config.source);
         evaluationActive = true;
         showEvaluationProgress();
-        Intent intent = new Intent(this, EvaluationService.class)
-                .putExtra(EvaluationService.EXTRA_FALLBACK, fallback)
-                .putExtra(EvaluationService.EXTRA_LATITUDE, latitude)
-                .putExtra(EvaluationService.EXTRA_LONGITUDE, longitude);
+        Intent intent = config.intent(this, latitude, longitude);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
             else startService(intent);

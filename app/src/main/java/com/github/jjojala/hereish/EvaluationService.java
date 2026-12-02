@@ -30,9 +30,6 @@ import java.util.List;
 public final class EvaluationService extends Service {
     private static volatile boolean running;
     static boolean isRunning() { return running; }
-    static final String EXTRA_FALLBACK = "fallback";
-    static final String EXTRA_LATITUDE = "latitude";
-    static final String EXTRA_LONGITUDE = "longitude";
     private static final String CHANNEL = "mountpoint_evaluation";
     private static final int NOTIFICATION_ID = 2;
     private static final long FIX_STALE_MS = 5_000;
@@ -155,34 +152,29 @@ public final class EvaluationService extends Service {
             fail(getString(R.string.evaluation_start_failed));
             return START_NOT_STICKY;
         }
-        boolean fallback = intent.getBooleanExtra(EXTRA_FALLBACK, false);
-        NtripSettings settings = new NtripSettings(this);
-        profile = fallback ? settings.loadFallback() : settings.load();
-        List<String> names = settings.loadMountpoints(fallback);
-        GnssSettings gnss = new GnssSettings(this);
-        if (!profile.isComplete() || names.isEmpty()
-                || (!GnssSettings.TCP.equals(gnss.source())
-                && !GnssSettings.BLUETOOTH.equals(gnss.source())
-                && !GnssSettings.SIMULATED.equals(gnss.source()))) {
+        EvaluationConfig config = EvaluationConfig.fromIntent(intent);
+        if (config == null) {
             fail(getString(R.string.evaluation_start_failed));
             return START_NOT_STICKY;
         }
+        profile = config.profile;
         try {
-            evaluation = new MountpointEvaluation(names,
-                    intent.getDoubleExtra(EXTRA_LATITUDE, Double.NaN),
-                    intent.getDoubleExtra(EXTRA_LONGITUDE, Double.NaN),
-                    settings.fixGoal(fallback).ordinal() + 1, SystemClock.elapsedRealtime());
+            evaluation = new MountpointEvaluation(config.mountpoints,
+                    intent.getDoubleExtra("latitude", Double.NaN),
+                    intent.getDoubleExtra("longitude", Double.NaN),
+                    config.goal.ordinal() + 1, SystemClock.elapsedRealtime());
         } catch (IllegalArgumentException e) {
             fail(getString(R.string.evaluation_invalid_reference));
             return START_NOT_STICKY;
         }
-        evaluationAudio = new EvaluationAudio(new AlertSettings(this).isAudioEnabled(),
+        evaluationAudio = new EvaluationAudio(config.audioEnabled,
                 AlertPlayer::playEvaluation);
         mockPublisher = new MockLocationPublisher(this);
         if (mockPublisher.start()) mockPublisher.setAvailable(false);
         updateNotification();
-        sendPosition = fallback ? settings.fallbackSendsPosition() : settings.sendsPosition();
-        StreamNmeaSource.TransportFactory factory = ReceiverTransportFactory.fromSettings(gnss);
+        sendPosition = config.sendPosition;
+        StreamNmeaSource.TransportFactory factory = ReceiverTransportFactory.create(config.source,
+                config.receiverHost, config.receiverPort, config.bluetoothAddress, config.bluetoothSecure);
         receiver = new StreamNmeaSource(factory, status -> {
             if (!"Connected".equals(status)) handler.post(() -> {
                 if (evaluation != null && !evaluation.complete()) {

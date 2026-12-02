@@ -96,14 +96,13 @@ Copyright (C) 2026 Jari Ojala (jari.ojala@iki.fi)
     <string name="evaluation_confirm_stationary">The antenna is stationary at this reference position</string>
     <string name="evaluation_start">Start evaluation</string>
     <string name="evaluation_invalid_reference">Enter valid latitude and longitude and confirm the antenna is stationary.</string>
-    <string name="evaluation_save_first">Save changes to the receiver and selected profile before evaluation.</string>
-    <string name="evaluation_need_receiver">Configure a caster profile and at least one saved mountpoint before evaluation.</string>
+    <string name="evaluation_need_receiver">Configure a valid receiver, caster profile and at least one selected mountpoint before evaluation.</string>
     <string name="evaluation_simulated_label">SIMULATED RECEIVER — demo only</string>
     <string name="evaluation_simulated_instructions">The simulated receiver walks near Helsinki and cycles fix quality; results do not measure mountpoint accuracy. Real caster connections are used, and simulated GGA may be sent if enabled. Enter a reference position in decimal degrees. Mock locations are simulated too.</string>
     <string name="evaluation_confirm_simulated">I understand the receiver and evaluation results are simulated</string>
     <string name="evaluation_simulated_result">SIMULATED RECEIVER: these results do not measure mountpoint accuracy and should not be used to select a real correction service.</string>
     <string name="evaluation_permission">Grant location and receiver permissions, then start evaluation again.</string>
-    <string name="evaluation_start_failed">Could not start evaluation. Check the saved receiver and caster settings and ensure the normal service is stopped.</string>
+    <string name="evaluation_start_failed">Could not start evaluation. Check the receiver and caster settings and ensure the normal service is stopped.</string>
     <string name="evaluation_progress">%1$d of %2$d: %3$s\n%4$s\nTime remaining: %5$d s%6$s\n%7$s\nSwitch apps to view locations; Cancel stops evaluation.</string>
     <string name="evaluation_acquiring">Connecting / waiting for fix goal</string>
     <string name="evaluation_measuring">Measuring horizontal error</string>
