@@ -185,6 +185,8 @@ Mountpoint evaluation runs only while the normal service is stopped. The
 settings screen starts a separate temporary foreground service using saved
 receiver and profile settings; it forwards corrections and publishes fresh
 receiver fixes through the shared mock GPS publisher, even during acquisition.
+The same transport factory supports TCP, Bluetooth and simulated receivers.
+Simulated evaluation uses a real caster stream but cannot assess its accuracy.
 Publication does not imply the fix meets the measurement goal. A plain Java
 evaluation model checks fresh, distinct GGA fixes and
 fresh correction data against the reference point. Settings can skip the current

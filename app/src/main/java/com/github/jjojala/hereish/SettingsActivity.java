@@ -94,6 +94,7 @@ public class SettingsActivity extends Activity {
     private boolean evaluationActive;
     private boolean evaluationBound;
     private boolean evaluationFallback;
+    private boolean evaluationSimulated;
     private int evaluationIndex = -1;
     private EvaluationService.LocalBinder evaluationBinder;
     private final ServiceConnection evaluationConnection = new ServiceConnection() {
@@ -111,6 +112,9 @@ public class SettingsActivity extends Activity {
                                 .setEnabled(progress.canFinishEarly);
                         String phase = getString(progress.measuring
                                 ? R.string.evaluation_measuring : R.string.evaluation_acquiring);
+                        if (evaluationSimulated) {
+                            phase = getString(R.string.evaluation_simulated_label) + "\n" + phase;
+                        }
                         String measurements = "";
                         if (progress.measuring) {
                             measurements = Double.isNaN(progress.percentile95Meters)
@@ -130,8 +134,9 @@ public class SettingsActivity extends Activity {
                 }
                 @Override public void onComplete(List<MountpointEvaluation.Result> results) {
                     boolean fallback = evaluationFallback;
+                    boolean simulated = evaluationSimulated;
                     stopEvaluation();
-                    showEvaluationResults(fallback, results);
+                    showEvaluationResults(fallback, simulated, results);
                 }
                 @Override public void onError(String message) {
                     stopEvaluation();
@@ -251,6 +256,7 @@ public class SettingsActivity extends Activity {
         if (savedInstanceState != null && savedInstanceState.getBoolean("evaluation_active")) {
             if (EvaluationService.isRunning()) {
                 evaluationFallback = savedInstanceState.getBoolean("evaluation_fallback");
+                evaluationSimulated = savedInstanceState.getBoolean("evaluation_simulated");
                 evaluationActive = true;
                 showEvaluationProgress();
                 evaluationBound = bindService(new Intent(this, EvaluationService.class),
@@ -295,6 +301,7 @@ public class SettingsActivity extends Activity {
         state.putString("fallback_selection_caster", fallbackSelectionCaster);
         state.putBoolean("evaluation_active", evaluationActive);
         state.putBoolean("evaluation_fallback", evaluationFallback);
+        state.putBoolean("evaluation_simulated", evaluationSimulated);
         super.onSaveInstanceState(state);
     }
 
@@ -546,8 +553,7 @@ public class SettingsActivity extends Activity {
         NtripConfig saved = fallback ? settings.loadFallback() : settings.load();
         NtripConfig current = fallback ? currentFallbackConfig() : currentNtripConfig();
         List<String> selected = fallback ? selectedFallbackMountpoints : selectedMountpoints;
-        if (!saved.isComplete() || selected.isEmpty()
-                || GnssSettings.SIMULATED.equals(gnss.source())) {
+        if (!saved.isComplete() || selected.isEmpty()) {
             Toast.makeText(this, R.string.evaluation_need_receiver, Toast.LENGTH_LONG).show();
             return;
         }
@@ -593,12 +599,14 @@ public class SettingsActivity extends Activity {
     }
 
     private void showEvaluationInput(boolean fallback) {
+        boolean usingSimulation = GnssSettings.SIMULATED.equals(new GnssSettings(this).source());
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (24 * getResources().getDisplayMetrics().density);
         form.setPadding(padding, 0, padding, 0);
         TextView instructions = new TextView(this);
-        instructions.setText(R.string.evaluation_instructions);
+        instructions.setText(usingSimulation ? R.string.evaluation_simulated_instructions
+                : R.string.evaluation_instructions);
         form.addView(instructions);
         EditText latitude = new EditText(this);
         latitude.setHint(R.string.evaluation_latitude);
@@ -613,7 +621,8 @@ public class SettingsActivity extends Activity {
                 | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
         form.addView(longitude);
         CheckBox stationary = new CheckBox(this);
-        stationary.setText(R.string.evaluation_confirm_stationary);
+        stationary.setText(usingSimulation ? R.string.evaluation_confirm_simulated
+                : R.string.evaluation_confirm_stationary);
         form.addView(stationary);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.evaluation_title)
                 .setView(form).setNegativeButton(android.R.string.cancel, null)
@@ -648,6 +657,7 @@ public class SettingsActivity extends Activity {
             return;
         }
         evaluationFallback = fallback;
+        evaluationSimulated = GnssSettings.SIMULATED.equals(new GnssSettings(this).source());
         evaluationActive = true;
         showEvaluationProgress();
         Intent intent = new Intent(this, EvaluationService.class)
@@ -707,8 +717,10 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void showEvaluationResults(boolean fallback, List<MountpointEvaluation.Result> results) {
+    private void showEvaluationResults(boolean fallback, boolean simulated,
+                                       List<MountpointEvaluation.Result> results) {
         StringBuilder text = new StringBuilder(getString(R.string.evaluation_results_explanation));
+        if (simulated) text.insert(0, getString(R.string.evaluation_simulated_result) + "\n\n");
         for (MountpointEvaluation.Result result : results) {
             text.append("\n\n");
             if (result.reliable) {

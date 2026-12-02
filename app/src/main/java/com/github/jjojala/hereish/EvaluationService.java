@@ -20,7 +20,6 @@ import com.github.jjojala.hereish.nmea.GnssFix;
 import com.github.jjojala.hereish.nmea.Freshness;
 import com.github.jjojala.hereish.nmea.NmeaParser;
 import com.github.jjojala.hereish.nmea.StreamNmeaSource;
-import com.github.jjojala.hereish.nmea.TcpTransport;
 import com.github.jjojala.hereish.ntrip.MountpointEvaluation;
 import com.github.jjojala.hereish.ntrip.NtripClient;
 import com.github.jjojala.hereish.ntrip.NtripConfig;
@@ -163,7 +162,8 @@ public final class EvaluationService extends Service {
         GnssSettings gnss = new GnssSettings(this);
         if (!profile.isComplete() || names.isEmpty()
                 || (!GnssSettings.TCP.equals(gnss.source())
-                && !GnssSettings.BLUETOOTH.equals(gnss.source()))) {
+                && !GnssSettings.BLUETOOTH.equals(gnss.source())
+                && !GnssSettings.SIMULATED.equals(gnss.source()))) {
             fail(getString(R.string.evaluation_start_failed));
             return START_NOT_STICKY;
         }
@@ -182,10 +182,7 @@ public final class EvaluationService extends Service {
         if (mockPublisher.start()) mockPublisher.setAvailable(false);
         updateNotification();
         sendPosition = fallback ? settings.fallbackSendsPosition() : settings.sendsPosition();
-        StreamNmeaSource.TransportFactory factory = GnssSettings.TCP.equals(gnss.source())
-                ? attempt -> TcpTransport.open(gnss.tcpHost(), gnss.tcpPort(), attempt)
-                : attempt -> BluetoothSppTransport.open(
-                        gnss.bluetoothAddress(), gnss.bluetoothSecure(), attempt);
+        StreamNmeaSource.TransportFactory factory = ReceiverTransportFactory.fromSettings(gnss);
         receiver = new StreamNmeaSource(factory, status -> {
             if (!"Connected".equals(status)) handler.post(() -> {
                 if (evaluation != null && !evaluation.complete()) {

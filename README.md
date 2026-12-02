@@ -237,11 +237,21 @@ accuracy, so prolonged poor GGA quality drives switching instead.
 ### Evaluate selected mountpoints
 
 With the normal service stopped, save the receiver and profile settings first.
-In Settings, **Evaluate** tests the saved list for that profile using a real TCP
-or Bluetooth receiver. Enter the stationary antenna position in WGS 84-compatible
+In Settings, **Evaluate** tests the saved list for that profile using the saved
+TCP, Bluetooth or simulated receiver. For real measurements, enter the stationary antenna position in WGS 84-compatible
 decimal latitude and longitude and confirm the antenna is at the reference
 point. Use coordinates for the antenna itself, not an uncorrected survey mark.
 No elevation comparison is made.
+
+For demonstrations, select and save the simulated receiver before evaluation.
+It generates a moving walk near Helsinki (starting at approximately
+`60.1699`, `24.9384`) and cycles fix quality, including no-fix periods.
+Enter any valid reference coordinates and acknowledge the simulation warning.
+Connections and correction bytes still come from the configured real caster;
+if sending GGA is enabled, the simulated position is sent to that caster.
+Published mock positions are simulated. The resulting errors, reliability and
+suggested order do not measure real mountpoint accuracy and should not be used
+to select a correction service.
 
 For a Finnish reference point from the Maanmittauslaitos (MML)
 [Kiintopisterekisteri](https://www.maanmittauslaitos.fi/kartat-ja-paikkatieto/aineistot-ja-rajapinnat/tuotekuvaukset/kiintopisteet):
