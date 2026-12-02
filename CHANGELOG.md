@@ -10,7 +10,7 @@ The format follows SemVer-like release entries:
 - `Removed` - removed capabilities
 - `Known limitations` - accepted limitations in the release
 
-## Unreleased
+## 0.7.0
 
 ### Added
 
