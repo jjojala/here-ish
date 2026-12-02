@@ -242,7 +242,10 @@ including unsaved changes. Evaluation takes a snapshot when started; it does
 not save those settings. For real measurements, enter the stationary antenna position in WGS 84-compatible
 decimal latitude and longitude and confirm the antenna is at the reference
 point. Use coordinates for the antenna itself, not an uncorrected survey mark.
-No elevation comparison is made.
+The last valid coordinates entered when starting an evaluation are remembered
+on this device and prefilled for either caster profile. Check them and confirm
+the antenna position each time; cancelling or entering invalid values does not
+replace them. No elevation comparison is made.
 
 For demonstrations, select the simulated receiver before evaluation.
 It generates a moving walk near Helsinki (starting at approximately
