@@ -36,6 +36,69 @@ public class MountpointEvaluationTest {
         assertFalse(e.results().get(0).reliable);
     }
 
+    @Test public void progressCountsDownAndResetsForEachPhaseAndMountpoint() {
+        MountpointEvaluation e = evaluation("a", "b");
+        MountpointEvaluation.Progress initial = e.progress(0);
+        assertFalse(initial.measuring);
+        assertEquals(120, initial.remainingSeconds);
+        assertEquals(120, e.progress(1).remainingSeconds);
+        assertEquals(1, e.progress(119_999).remainingSeconds);
+        assertEquals(0, e.progress(120_000).remainingSeconds);
+
+        e.data(30_000);
+        e.fix(60, 24, 5, 30_000);
+        e.tick(30_000);
+        MountpointEvaluation.Progress start = e.progress(30_000);
+        assertTrue(start.measuring);
+        assertEquals(120, start.remainingSeconds);
+        assertEquals(0, start.samples);
+        assertTrue(Double.isNaN(start.percentile95Meters));
+        assertEquals(0, start.reliableFraction, 0);
+
+        e.data(31_000);
+        e.fix(60, 24.00001, 5, 31_000);
+        e.tick(31_000);
+        MountpointEvaluation.Progress first = e.progress(31_000);
+        assertEquals(119, first.remainingSeconds);
+        assertEquals(1, first.samples);
+        assertEquals(1, first.reliableFraction, 0);
+        assertEquals(MountpointEvaluation.horizontalDistanceMeters(60, 24, 60, 24.00001),
+                first.percentile95Meters, 0.000001);
+        e.disconnected("interrupted");
+        e.tick(32_000);
+        MountpointEvaluation.Progress interrupted = e.progress(32_000);
+        assertEquals(0.5, interrupted.reliableFraction, 0);
+        assertEquals(1, interrupted.samples);
+        assertEquals(0, e.progress(150_000).remainingSeconds);
+        assertTrue(e.tick(150_000));
+        e.beginNext(150_000);
+        MountpointEvaluation.Progress next = e.progress(150_000);
+        assertFalse(next.measuring);
+        assertEquals(120, next.remainingSeconds);
+        assertEquals(0, next.samples);
+        assertTrue(Double.isNaN(next.percentile95Meters));
+    }
+
+    @Test public void livePercentileDoesNotChangeMeasurementResult() {
+        MountpointEvaluation e = evaluation("a");
+        e.data(30_000);
+        e.fix(60, 24, 5, 30_000);
+        e.tick(30_000);
+        for (int i = 1; i <= 120; i++) {
+            long now = 30_000 + i * 1_000;
+            e.data(now);
+            e.fix(60, 24 + (i % 2 == 0 ? 0.0001 : 0.00001), 5, now);
+            e.tick(now);
+            if (i < 120) e.progress(now);
+        }
+        MountpointEvaluation.Result result = e.results().get(0);
+        assertEquals(119, result.samples);
+        assertEquals(1, result.reliableFraction, 0);
+        assertEquals(MountpointEvaluation.horizontalDistanceMeters(60, 24, 60, 24.0001),
+                result.percentile95Meters, 0.000001);
+        assertTrue(result.reliable);
+    }
+
     private static void runMeasurement(MountpointEvaluation e, long start, double longitudeOffset,
                                        int unavailableSeconds, boolean distinct) {
         e.data(start + 30_000);

@@ -101,11 +101,21 @@ public class SettingsActivity extends Activity {
             evaluationBinder = (EvaluationService.LocalBinder) service;
             evaluationBinder.setListener(new EvaluationService.Listener() {
                 @Override public void onProgress(int index, int count, String mountpoint,
-                                                 boolean measuring) {
+                                                 MountpointEvaluation.Progress progress) {
                     if (evaluationProgress != null) {
+                        String phase = getString(progress.measuring
+                                ? R.string.evaluation_measuring : R.string.evaluation_acquiring);
+                        String measurements = "";
+                        if (progress.measuring) {
+                            measurements = Double.isNaN(progress.percentile95Meters)
+                                    ? getString(R.string.evaluation_live_waiting)
+                                    : getString(R.string.evaluation_live_measurements,
+                                            progress.percentile95Meters,
+                                            progress.reliableFraction * 100, progress.samples);
+                        }
                         evaluationProgress.setMessage(getString(R.string.evaluation_progress,
-                                index, count, mountpoint, getString(measuring
-                                        ? R.string.evaluation_measuring : R.string.evaluation_acquiring)));
+                                index, count, mountpoint, phase, progress.remainingSeconds,
+                                measurements));
                     }
                 }
                 @Override public void onComplete(List<MountpointEvaluation.Result> results) {

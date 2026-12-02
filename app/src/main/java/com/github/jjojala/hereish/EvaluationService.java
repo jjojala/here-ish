@@ -36,7 +36,7 @@ public final class EvaluationService extends Service {
     private static final int NOTIFICATION_ID = 2;
 
     interface Listener {
-        void onProgress(int index, int count, String mountpoint, boolean measuring);
+        void onProgress(int index, int count, String mountpoint, MountpointEvaluation.Progress progress);
         void onComplete(List<MountpointEvaluation.Result> results);
         void onError(String message);
     }
@@ -192,7 +192,7 @@ public final class EvaluationService extends Service {
     private void progress() {
         if (listener != null && evaluation != null) {
             listener.onProgress(evaluation.currentIndex() + 1, evaluation.count(),
-                    evaluation.currentMountpoint(), evaluation.measuring());
+                    evaluation.currentMountpoint(), evaluation.progress(SystemClock.elapsedRealtime()));
         }
     }
 
