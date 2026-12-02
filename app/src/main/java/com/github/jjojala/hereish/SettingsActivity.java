@@ -94,6 +94,7 @@ public class SettingsActivity extends Activity {
     private boolean evaluationActive;
     private boolean evaluationBound;
     private boolean evaluationFallback;
+    private int evaluationIndex = -1;
     private EvaluationService.LocalBinder evaluationBinder;
     private final ServiceConnection evaluationConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder service) {
@@ -103,6 +104,10 @@ public class SettingsActivity extends Activity {
                 @Override public void onProgress(int index, int count, String mountpoint,
                                                  MountpointEvaluation.Progress progress) {
                     if (evaluationProgress != null) {
+                        evaluationIndex = index - 1;
+                        evaluationProgress.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
+                        evaluationProgress.getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setEnabled(progress.canFinishEarly);
                         String phase = getString(progress.measuring
                                 ? R.string.evaluation_measuring : R.string.evaluation_acquiring);
                         String measurements = "";
@@ -112,6 +117,7 @@ public class SettingsActivity extends Activity {
                                     : getString(R.string.evaluation_live_measurements,
                                             progress.percentile95Meters,
                                             progress.reliableFraction * 100, progress.samples);
+                            measurements += getString(R.string.evaluation_finish_requirement);
                         }
                         evaluationProgress.setMessage(getString(R.string.evaluation_progress,
                                 index, count, mountpoint, phase, progress.remainingSeconds,
@@ -615,11 +621,24 @@ public class SettingsActivity extends Activity {
         }
         evaluationFallback = fallback;
         evaluationActive = true;
+        evaluationIndex = -1;
         evaluationProgress = new AlertDialog.Builder(this).setTitle(R.string.evaluation_title)
                 .setMessage(R.string.evaluation_acquiring)
                 .setCancelable(false)
                 .setNegativeButton(android.R.string.cancel, (dialog, which) -> stopEvaluation())
+                .setNeutralButton(R.string.evaluation_skip, null)
+                .setPositiveButton(R.string.evaluation_finish_early, null)
                 .show();
+        evaluationProgress.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        evaluationProgress.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        evaluationProgress.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (evaluationBinder != null) evaluationBinder.skip(evaluationIndex);
+        });
+        evaluationProgress.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (evaluationBinder != null && !evaluationBinder.finishEarly(evaluationIndex)) {
+                Toast.makeText(this, R.string.evaluation_finish_unavailable, Toast.LENGTH_LONG).show();
+            }
+        });
         Intent intent = new Intent(this, EvaluationService.class)
                 .putExtra(EvaluationService.EXTRA_FALLBACK, fallback)
                 .putExtra(EvaluationService.EXTRA_LATITUDE, latitude)
@@ -668,6 +687,12 @@ public class SettingsActivity extends Activity {
                 text.append(getString(R.string.evaluation_result_incomplete, result.mountpoint,
                         result.reliableFraction * 100, result.samples,
                         result.detail == null ? "" : " · " + result.detail));
+            }
+            if (result.skipped) text.append(getString(R.string.evaluation_result_skipped));
+            if (result.measurementMs > 0) {
+                text.append(getString(R.string.evaluation_result_duration,
+                        result.measurementMs / 1000.0));
+                if (result.endedEarly) text.append(getString(R.string.evaluation_result_early));
             }
         }
         new AlertDialog.Builder(this).setTitle(R.string.evaluation_results_title)
