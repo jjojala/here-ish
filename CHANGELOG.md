@@ -17,6 +17,23 @@ The format follows SemVer-like release entries:
 - Evaluate a profile's selected mountpoints against a stationary, known antenna
   position and optionally apply a suggested order based on fix reliability and
   95th-percentile horizontal error.
+- Show acquisition and measurement countdowns and live provisional measurement
+  figures. Skip a mountpoint or finish its measurement early after at least
+  60 samples and 90% reliable time; results identify skipped or shortened runs.
+- Publish receiver fixes as mock locations during evaluation and continue the
+  evaluation when switching to another app.
+- Signal the next mountpoint and evaluation completion with distinct sounds
+  when audio alerts are enabled.
+- Support evaluation with the simulated receiver for demonstrations and testing;
+  simulated results do not assess real mountpoint accuracy.
+- Remember the last valid evaluation reference coordinates on the device and
+  prefill them for either caster profile.
+
+### Changed
+
+- Evaluation uses the current Settings values, including unsaved changes,
+  without saving them. Full measurement time is three minutes; shorter
+  measurements may be less comparable.
 
 ## 0.6.0
 
