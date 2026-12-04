@@ -76,18 +76,18 @@ The format follows SemVer-like release entries:
 
 - Fix degradation alerts now sound when the active NTRIP caster's configured fix target is lost, rather than for every quality drop.
 
-## 2.5.5
+## 0.5.5
 
 ### Fixed
 - Fixed APK build issue preventing installation on same devices
 - Release artifact name change to here-ish-<version>.apk
 
-## 2.5.4
+## 0.5.4
 
 ### Added
 - Release build support on gihub
 
-## 2.5.3
+## 0.5.3
 
 ### Added
 
