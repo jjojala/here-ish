@@ -31,6 +31,18 @@ Run the relevant checks before opening a PR:
 
 On Windows, replace `./gradlew` with `gradlew.bat` in these commands.
 
+## Project website
+
+The static GitHub Pages site is maintained in `site/`. The Pages workflow
+deploys it from `main` after changes to the site, README or workflow. To enable
+deployment for a new repository, set **Settings > Pages > Build and deployment
+> Source** to **GitHub Actions**.
+
+Screenshots in `site/screenshots/` should be genuine app captures using the
+simulated receiver. Do not include real coordinates, account details or other
+private field data. Simulated screenshots demonstrate the interface only; they
+are not evidence of GNSS accuracy or NTRIP performance.
+
 The GitHub Actions workflow publishes the debug APK as an artifact. When
 release signing secrets are configured, it also publishes a signed snapshot
 whose version is the Gradle app version followed by `-SNAPSHOT-` and the short
