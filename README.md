@@ -5,6 +5,9 @@ corrections in mapping and field surveying. It is particularly useful for
 orienteering mappers using apps such as
 [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/).
 
+[Project website](https://jjojala.github.io/here-ish/) ·
+[Download the latest release](https://github.com/jjojala/here-ish/releases/latest)
+
 ## What it does
 
 - Connects to an external receiver over paired Bluetooth Classic (SPP/RFCOMM)
