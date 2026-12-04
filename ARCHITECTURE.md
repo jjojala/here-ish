@@ -223,5 +223,6 @@ changes the on-screen list until the user saves it.
   is not confidential. Enabling GGA shares the rover position with the caster.
 
 Local unit tests are in `app\src\test`; Android integration tests are in
-`app\src\androidTest`. See [README.md](README.md) for build commands, detailed
-recovery timings, device setup and field-validation procedures.
+`app\src\androidTest`. See [CONTRIBUTING.md](CONTRIBUTING.md) for build and
+automated test commands, and the [user guide](docs/USER_GUIDE.md) for device
+setup, operational recovery behavior and caster diagnostics.
